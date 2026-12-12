@@ -31,7 +31,7 @@ export function CommitmentList({ items }: { items: Item[] }) {
             }}
           />
           <span className={`flex-1 ${c.done ? "text-muted line-through" : ""}`}>{c.text}</span>
-          <Link href={`/reminders?commitment=${c.id}`} aria-label="اعمل تذكير" className="text-muted hover:text-accent">
+          <Link href={`/reminders?commitment=${c.id}`} aria-label="أضف تذكيرًا" className="text-muted hover:text-accent">
             <BellIcon className="h-5 w-5" />
           </Link>
           <button

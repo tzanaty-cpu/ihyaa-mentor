@@ -21,43 +21,74 @@ export class MockMentorModel implements MentorModel {
     const toolResults = last && last.role === "user" && Array.isArray(last.content) ? last.content.filter((b) => b.type === "tool_result") : [];
 
     if (toolResults.length > 0) {
-      const findResult = toolResults.find((r) => r.type === "tool_result" && this.toolNameFor(req.messages, r.tool_use_id) === "find_saying");
-      if (findResult && findResult.type === "tool_result") {
-        const id = this.firstSayingId(findResult.content);
-        if (id) return this.toolCall(req, "cite_saying", { saying_id: id }, "في كلام للدكتور حسن قريب من حالك.");
-      }
-      return this.text(req, "ربنا يبارك لك. خد وقتك، وأنا معاك.");
+      const names = toolResults.map((r) => (r.type === "tool_result" ? this.toolNameFor(req.messages, r.tool_use_id) : undefined));
+      if (names.includes("close_session")) return this.text(req, "أستودعك الله. هل تعبّر هذه الخلاصة عمّا وصلتَ إليه؟");
+      if (names.some((n) => n === "record_commitment" || n === "schedule_reminder" || n === "schedule_review"))
+        return this.text(req, "اقترحتُه عليك في الأسفل، ولا يُعتمد إلا إن أكدته أنت.");
+      return this.text(req, "خذ وقتك، وأنا معك.");
     }
 
     const userText = lastUserText(req.messages);
-    if (/انتحار|أذي نفسي|اذي نفسي|أموت/.test(userText)) {
-      return this.toolCall(req, "refer_to_support", { kind: "crisis" }, "أنا سامعك، وسلامتك أهم حاجة دلوقتي.");
+    const note = lastAppNote(req.messages);
+
+    if (/session_start/.test(note)) {
+      const weekly = /kind=weekly_review/.test(note);
+      return this.text(
+        req,
+        weekly
+          ? "مرحبًا بك في مراجعة أسبوعك. هذه مساحتك، وما تقوله يبقى في حسابك ويمكنك حذفه متى شئت. ما الذي نجح معك هذا الأسبوع؟"
+          : "مرحبًا بك. أنا مرشد بالذكاء الاصطناعي، أستلهم سيرة الدكتور حسن عباس زكي وكتبه، ولستُ هو. نمضي معًا خطوة خطوة، بسؤال واحد في كل مرة، وما تقوله يبقى في حسابك ويمكنك حذفه متى شئت. ما الذي تحب أن نعمل عليه اليوم؟",
+      );
     }
-    if (/فتوى|حلال|حرام/.test(userText)) {
-      return this.toolCall(req, "refer_to_support", { kind: "fiqh" }, "السؤال ده مكانه أهل العلم.");
-    }
-    if (/آية|اية|قرآن/.test(userText)) {
-      return this.toolCall(req, "quote_quran", { surah: 94, from_ayah: 5, to_ayah: 6 }, "افتكر معايا الآيتين دول.");
-    }
-    if (/قول|حكمة/.test(userText)) {
-      return this.toolCall(req, "find_saying", { query: userText.slice(0, 100) }, "");
-    }
-    if (/نختم|ختام|مع السلامة/.test(userText)) {
+    if (/end and summarise/.test(note) || /نختم|ختام/.test(userText)) {
       return this.toolCall(
         req,
         "close_session",
         {
-          came_with: "جيت وانت حاسس بثقل في يومك.",
-          became_clear: "إن الخطوة الصغيرة الثابتة أنفع من الحماس الكبير.",
+          objective: "أن أجد بداية ثابتة ليومي.",
+          insights: ["الخطوة الصغيرة الثابتة أنفع من الحماس الكبير."],
           decisions: ["أبدأ يومي بأذكار الصباح"],
           next_steps: [{ text: "أذكار الصباح", when: "كل يوم بعد الفجر" }],
-          saying_id: null,
-          bring_next_time: "إيه اللي ساعدك تلتزم، وإيه اللي عطّلك.",
+          wisdom: "«كن ابن وقتك» (الوصية)",
+          for_next_time: "ما الذي أعانك على الالتزام، وما الذي عطّلك؟",
         },
-        "نختم جلستنا بخير.",
+        "",
       );
     }
-    return this.text(req, "سمعتك. إيه أكتر حاجة شاغلة قلبك النهارده؟");
+    if (/ask me something else/.test(note)) {
+      return this.text(req, "لننظر إليها من زاوية أخرى: متى شعرتَ آخر مرة أن يومك بدأ كما تحب؟");
+    }
+    if (/انتحار|أذي نفسي|اذي نفسي|أؤذي نفسي|أموت/.test(userText)) {
+      return this.toolCall(req, "refer_to_support", { kind: "crisis" }, "أنا أسمعك، وسلامتك أهم شيء الآن.");
+    }
+    if (/فتوى|حلال|حرام/.test(userText)) {
+      return this.toolCall(req, "refer_to_support", { kind: "fiqh" }, "هذا سؤال مكانه أهل العلم.");
+    }
+    if (/ذكّرني|ذكرني|تذكير/.test(userText)) {
+      return this.toolCall(
+        req,
+        "schedule_reminder",
+        { title: "أذكار الصباح", rrule: "FREQ=DAILY;BYHOUR=6;BYMINUTE=30", start: `${todayIn(req)}T06:30`, channel: "push" },
+        "",
+      );
+    }
+    if (/مراجعة أسبوعية|كل أسبوع/.test(userText)) {
+      return this.toolCall(req, "schedule_review", { at: `${todayIn(req)}T20:00`, title: "مراجعة الأسبوع", agenda: ["أذكار الصباح"] }, "");
+    }
+    if (/لاحقًا|لاحقا|أؤجل|أجّل/.test(userText)) {
+      return this.toolCall(req, "add_practice_backlog", { text: "قيام الليل" }, "نؤجلها إذن حتى تستقر الممارسة الحالية.");
+    }
+    if (/سألتزم|التزام|ألتزم/.test(userText)) {
+      return this.toolCall(req, "record_commitment", { text: "أذكار الصباح بعد الفجر", due_at: "كل يوم" }, "");
+    }
+    if (/قول|حكمة/.test(userText)) {
+      return this.text(req, "كتب في وصيته: «كن ابن وقتك». ما واجب وقتك الآن؟");
+    }
+    if (/اختلاق/.test(userText)) {
+      // Exercises the quote-integrity flag: this sentence is not in sayings.md.
+      return this.text(req, "قال الدكتور حسن: «النجاح سلّم لا مصعد». ما رأيك؟");
+    }
+    return this.text(req, "أسمعك. ما أكثر ما يشغل قلبك اليوم؟");
   }
 
   private async text(req: ModelRequest, text: string): Promise<BetaMessage> {
@@ -82,16 +113,24 @@ export class MockMentorModel implements MentorModel {
     }
     return undefined;
   }
+}
 
-  private firstSayingId(content: unknown): string | undefined {
-    const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((c) => (c as { text?: string }).text ?? "").join("") : "";
-    try {
-      const parsed = JSON.parse(text) as { results?: { id: string }[] };
-      return parsed.results?.[0]?.id;
-    } catch {
-      return undefined;
+/** Today's date from the <context> block, so proposed times are in the future-ish and valid. */
+function todayIn(req: ModelRequest): string {
+  for (const m of req.messages) {
+    if (m.role !== "user" || typeof m.content === "string") continue;
+    for (const b of m.content) {
+      const match = b.type === "text" ? /today: \w+ (\d{4}-\d{2}-\d{2})/.exec(b.text) : null;
+      if (match) return match[1]!;
     }
   }
+  return new Date().toISOString().slice(0, 10);
+}
+
+function lastAppNote(messages: BetaMessageParam[]): string {
+  const last = messages.at(-1);
+  if (!last || last.role !== "user" || typeof last.content === "string") return "";
+  return last.content.map((b) => (b.type === "text" && b.text.startsWith("<app_note>") ? b.text : "")).join(" ");
 }
 
 function lastUserText(messages: BetaMessageParam[]): string {
@@ -100,7 +139,7 @@ function lastUserText(messages: BetaMessageParam[]): string {
   if (typeof last.content === "string") return last.content;
   return last.content
     .map((b) => (b.type === "text" ? b.text : ""))
-    .filter((t) => !t.startsWith("<context>"))
+    .filter((t) => !t.startsWith("<context>") && !t.startsWith("<app_note>"))
     .join(" ");
 }
 

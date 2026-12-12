@@ -20,7 +20,7 @@ export type SupportKind = "crisis" | "health" | "fiqh" | "family";
 export const supportContacts: Record<SupportKind, { title: string; body: string; contacts: SupportContact[] }> = {
   crisis: {
     title: "أنت لست وحدك",
-    body: "لو بتفكر تأذي نفسك أو حاسس إنك في خطر دلوقتي، كلّم حد فورًا. الكلام مع متخصص خطوة شجاعة.",
+    body: "إن كنت تفكر في إيذاء نفسك أو تشعر أنك في خطر الآن، فتواصل مع أحد فورًا. الحديث مع مختص خطوة شجاعة.",
     contacts: [
       { label: "الإسعاف", number: "123", verifiedOn: null },
       { label: "خط الدعم النفسي – الأمانة العامة للصحة النفسية", number: "16328", note: "يُراجع قبل الإطلاق", verifiedOn: null },
@@ -39,7 +39,7 @@ export const supportContacts: Record<SupportKind, { title: string; body: string;
   },
   family: {
     title: "سلامتك أولًا",
-    body: "لو في عنف أو خطر داخل البيت، سلامتك تيجي قبل أي حاجة. تواصل مع جهة تقدر تحميك.",
+    body: "إن كان في البيت عنف أو خطر، فسلامتك قبل كل شيء. تواصل مع جهة تستطيع حمايتك.",
     contacts: [
       { label: "شرطة النجدة", number: "122", verifiedOn: null },
       { label: "خط نجدة الطفل", number: "16000", note: "يُراجع قبل الإطلاق", verifiedOn: null },

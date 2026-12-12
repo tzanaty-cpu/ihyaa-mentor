@@ -11,9 +11,13 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-const bodySchema = z.object({ text: z.string().trim().min(1).max(MAX_USER_MESSAGE_CHARS) });
+const bodySchema = z.union([
+  z.object({ text: z.string().trim().min(1).max(MAX_USER_MESSAGE_CHARS) }),
+  z.object({ start: z.literal(true) }),
+  z.object({ control: z.enum(["end", "other"]) }),
+]);
 
-/** Sends one message and streams the mentor's reply as newline-delimited JSON events. */
+/** Sends one message (or `{start:true}` to have the mentor open the session) and streams the mentor's reply as newline-delimited JSON events. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await userForSessionToken((await cookies()).get(SESSION_COOKIE)?.value);
   if (!user || !user.onboardedAt) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -37,7 +41,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         }
       };
       try {
-        const result = await runTurn({ user, conversationId: id, text: parsed.data.text, emit });
+        const body = parsed.data;
+        const result = await runTurn(
+          "start" in body
+            ? { user, conversationId: id, start: true, emit }
+            : "control" in body
+              ? { user, conversationId: id, control: body.control, emit }
+              : { user, conversationId: id, text: body.text, emit },
+        );
         if (!result.ok && ["not_found", "closed", "locked", "invalid"].includes(result.code)) {
           emit({ type: "error", code: result.code === "locked" ? "busy" : "error" });
         }

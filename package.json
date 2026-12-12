@@ -20,7 +20,9 @@
     "db:seed": "tsx scripts/seed.ts",
     "keys:generate": "tsx scripts/generate-keys.ts",
     "eval": "vitest run --config evals/vitest.config.ts",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "check": "npm run lint && npm run typecheck && npm test",
+    "sayings:import": "tsx scripts/import-sayings.ts",
+    "eval:spec": "vitest run --config evals/vitest.config.ts evals/scenarios.eval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

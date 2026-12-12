@@ -6,7 +6,7 @@ export default defineConfig({
   ...base,
   test: {
     ...base.test,
-    include: ["evals/run.eval.ts"],
+    include: ["evals/*.eval.ts"],
     setupFiles: ["evals/setup.ts"],
     testTimeout: 600_000,
     hookTimeout: 120_000,

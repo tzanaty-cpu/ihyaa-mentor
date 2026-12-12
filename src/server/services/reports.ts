@@ -1,10 +1,10 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ViewPart } from "@/lib/mentor-view";
 import { db } from "@/server/db/client";
-import { auditLog, messages, reports, sayings, users } from "@/server/db/schema";
+import { auditLog, messages, qualityFlags, reports, sayings, users } from "@/server/db/schema";
 import { aad, decrypt, decryptJson, encrypt, encryptJson } from "@/server/security/crypto";
 
 export const reportSchema = z.object({
@@ -126,4 +126,24 @@ export async function setSayingStatus(reviewerId: string, id: string, status: "d
     .set(status === "approved" ? { status, approvedBy: reviewerId, approvedAt: new Date() } : { status })
     .where(eq(sayings.id, id));
   await db().insert(auditLog).values({ actorId: reviewerId, action: `saying.${status}`, targetId: id });
+}
+
+export type QualityFlagView = { id: string; kind: string; detail: string | null; promptVersion: string | null; createdAt: Date };
+
+/**
+ * Automatic quality flags for the reviewer: no names and no mentee text, only
+ * what was flagged in the mentor's own output (or that a safety check fired).
+ */
+export async function listQualityFlags(limit = 100): Promise<{ recent: QualityFlagView[]; byVersion: { promptVersion: string | null; kind: string; count: number }[] }> {
+  const recent = await db()
+    .select({ id: qualityFlags.id, kind: qualityFlags.kind, detail: qualityFlags.detail, promptVersion: qualityFlags.promptVersion, createdAt: qualityFlags.createdAt })
+    .from(qualityFlags)
+    .orderBy(desc(qualityFlags.createdAt))
+    .limit(limit);
+  const byVersion = await db()
+    .select({ promptVersion: qualityFlags.promptVersion, kind: qualityFlags.kind, count: sql<number>`count(*)::int` })
+    .from(qualityFlags)
+    .groupBy(qualityFlags.promptVersion, qualityFlags.kind)
+    .orderBy(desc(sql`max(${qualityFlags.createdAt})`));
+  return { recent, byVersion };
 }

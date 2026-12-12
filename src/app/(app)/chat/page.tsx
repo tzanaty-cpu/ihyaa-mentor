@@ -3,38 +3,48 @@ import Link from "next/link";
 import { requireUser } from "@/server/auth/session";
 import { listConversations } from "@/server/mentor/engine";
 import { PageHeader } from "@/components/page-header";
-import { newSessionAction, startSessionAction } from "@/app/actions/chat";
+import { deleteConversationAction, newSessionAction, startSessionAction } from "@/app/actions/chat";
 
-export const metadata: Metadata = { title: "الجلسات" };
+export const metadata: Metadata = { title: "سجلّ الجلسات" };
 
-const fmt = new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeZone: "Africa/Cairo" });
+const KIND = { intro: "جلسة تعارف", regular: "جلسة", weekly_review: "مراجعة أسبوعية" } as const;
 
+/** The mentee's history: every session, kept for the life of the account, each one deletable. */
 export default async function ChatListPage() {
   const user = await requireUser();
   const list = await listConversations(user.id);
   const open = list.find((c) => c.status === "open");
+  const fmt = new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short", timeZone: user.timezone });
   return (
     <div>
       <PageHeader
-        title="الجلسات"
+        title="سجلّ الجلسات"
+        lead="جلساتك محفوظة في حسابك ليبني المرشد على ما سبق. حذف الجلسة نهائي، وتبقى الالتزامات التي أكدتها."
         action={
           <form action={open ? startSessionAction : newSessionAction}>
-            <button className="btn-primary">{open ? "كمّل الجلسة" : "جلسة جديدة"}</button>
+            <button className="btn-primary">{open ? "أكمل الجلسة" : "جلسة جديدة"}</button>
           </form>
         }
       />
       {list.length === 0 ? (
-        <p className="text-muted">لسه مفيش جلسات. ابدأ أول جلسة وخد وقتك.</p>
+        <p className="text-muted">لا توجد جلسات بعد. ابدأ أول جلسة، وخذ وقتك.</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {list.map((c) => (
-            <li key={c.id}>
-              <Link href={`/chat/${c.id}`} className="card flex items-center justify-between py-4 hover:border-accent/40">
-                <span>جلسة {fmt.format(c.createdAt)}</span>
-                <span className={`rounded-full px-3 py-0.5 text-xs ${c.status === "open" ? "bg-accent-soft text-accent" : "bg-paper text-muted"}`}>
-                  {c.status === "open" ? "مفتوحة" : "مختومة"}
-                </span>
+            <li key={c.id} className="card flex items-start justify-between gap-3 py-4">
+              <Link href={`/chat/${c.id}`} className="min-w-0 flex-1 hover:text-accent">
+                <p className="text-sm text-muted">
+                  {KIND[c.kind]} · {fmt.format(c.createdAt)}
+                  {c.status === "open" && <span className="ms-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent">مفتوحة</span>}
+                </p>
+                <p className="mt-1 line-clamp-2">{c.objective ?? "لم تُلخَّص بعد"}</p>
               </Link>
+              <form action={deleteConversationAction}>
+                <input type="hidden" name="id" value={c.id} />
+                <button className="text-sm text-muted hover:text-danger" aria-label={`احذف ${KIND[c.kind]} ${fmt.format(c.createdAt)}`}>
+                  حذف
+                </button>
+              </form>
             </li>
           ))}
         </ul>

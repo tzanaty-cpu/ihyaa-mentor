@@ -22,27 +22,33 @@ src/
     services/            cards, commitments, reviews, account, reports
   lib/                   types and pure helpers shared with the client
   components/            UI
-content/                 everything a non-engineer edits: prompt, references, safety contacts, questions, disclosures
+content/                 everything a non-engineer edits: mentor skill (MENTOR.md, references, APP.md, VERSION), safety contacts, questions, disclosures
+docs/spec/               the product spec the app was built against
 drizzle/                 SQL migrations
 tests/                   unit, integration (PGlite), e2e (Playwright)
-evals/                   50 hard questions + runner
+evals/                   52 hard questions, 8 spec scenarios (simulated mentee), runners
 ```
 
 ## A mentor turn
 
-`POST /api/chat/:id` → `runTurn` (src/server/mentor/engine.ts):
+`POST /api/chat/:id` with `{text}`, `{start: true}` or `{control: "end"|"other"}` → `runTurn`
+(src/server/mentor/engine.ts):
 
-1. Take a 3-minute turn lock on the conversation (one turn at a time, even across tabs).
-2. Enforce the daily message cap.
-3. Load history (decrypted). On the first message, prepend a `<context>` block:
-   nickname, today's date in Cairo, last session's "bring next time", open commitments.
-4. Call Claude (streaming, adaptive thinking, effort `medium`, system prompt cached 1 h,
-   server-side refusal fallback). Text streams to the browser as NDJSON.
-5. If Claude calls tools, validate input with zod and run them:
-   `find_saying`/`cite_saying` (approved sayings only), `quote_quran` (verified text, ≤5 verses),
-   `refer_to_support`, `close_session` (writes the card and commitments). Loop, up to 6 rounds.
-6. Store each assistant message and its tool results in one transaction, encrypted.
-   A refusal is shown as a notice and never replayed to the model.
+1. Take a 3-minute turn lock on the conversation; enforce the daily message cap.
+2. Safety pre-check of the student's text (Haiku; keyword fallback). A hit adds a safety
+   note, a support card and a `safety_hit` flag.
+3. Load history (decrypted). On the first message add a `<context>` block: profile and
+   preferences, last closing card, open commitments with due dates, practice backlog,
+   review agenda, today in the student's time zone. Later turns carry `<app_note>`s:
+   session start, the student's control, decisions on proposals, language change.
+4. System prompt = `MENTOR.md` + the four references + `APP.md` (src/server/mentor/prompt.ts),
+   cached 1 h; its version (VERSION + sha256 prefix) is stored on the conversation.
+   Claude streams (adaptive thinking, server-side refusal fallback) as NDJSON.
+5. Tools, validated with zod: `update_session_state`, `record_commitment`,
+   `schedule_reminder`, `add_practice_backlog`, `schedule_review` (saved as *proposed*,
+   shown as confirm chips), `refer_to_support`, `close_session` (seven-part card). Up to 6 rounds.
+6. Quality checks on each mentor text (src/server/mentor/quality.ts) write `quality_flags`.
+7. Each assistant message and its tool results are stored in one transaction, encrypted.
 
 The model is behind a `MentorModel` interface; `mock-model.ts` drives tests and local dev.
 

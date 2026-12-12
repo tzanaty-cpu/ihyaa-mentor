@@ -13,5 +13,5 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
   const user = await requireUser();
   const view = await loadConversationView(user.id, id);
   if (!view) notFound();
-  return <ChatClient conversationId={id} nickname={user.nickname ?? ""} initialMessages={view.messages} initiallyClosed={view.status === "closed"} />;
+  return <ChatClient conversationId={id} language={user.language} initialMessages={view.messages} initiallyClosed={view.status === "closed"} />;
 }

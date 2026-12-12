@@ -10,7 +10,7 @@ const PRESETS = [
   { label: "قيام الليل", time: "03:30" },
   { label: "أذكار المساء", time: "17:30" },
   { label: "محاسبة النفس", time: "21:30", kind: "evening_review" },
-  { label: "الموبايل بعيد قبل النوم", time: "22:30" },
+  { label: "الهاتف بعيدًا قبل النوم", time: "22:30" },
 ];
 
 export function ReminderForm({ commitmentId, defaultLabel }: { commitmentId?: string; defaultLabel: string }) {
@@ -49,6 +49,15 @@ export function ReminderForm({ commitmentId, defaultLabel }: { commitmentId?: st
             <option value="saying">حكمة اليوم</option>
           </select>
         </div>
+      </div>
+      <div>
+        <label htmlFor="channel" className="label">
+          طريقة التذكير
+        </label>
+        <select id="channel" name="channel" className="input" defaultValue="push">
+          <option value="push">إشعار على الهاتف</option>
+          <option value="email">رسالة بريد إلكتروني</option>
+        </select>
       </div>
       <fieldset>
         <legend className="label">الأيام</legend>

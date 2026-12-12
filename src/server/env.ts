@@ -20,7 +20,7 @@ const schema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     APP_URL: z.url().default("http://localhost:3000"),
-    APP_NAME: z.string().min(1).default("رفيق"),
+    APP_NAME: z.string().min(1).default("إحياء"),
 
     DATABASE_URL: z.string().min(1),
 
@@ -29,7 +29,9 @@ const schema = z
 
     MENTOR_PROVIDER: z.enum(["anthropic", "mock"]).default("anthropic"),
     ANTHROPIC_API_KEY: z.string().optional(),
-    MENTOR_MODEL: z.string().default("claude-opus-5-5"),
+    MENTOR_MODEL: z.string().default("claude-sonnet-5-5"),
+    /** Small model for the per-message safety pre-check. */
+    MENTOR_SAFETY_MODEL: z.string().default("claude-haiku-5-5"),
     MENTOR_EFFORT: z.enum(["low", "medium", "high", "xhigh", "max"]).default("medium"),
     MENTOR_MAX_TOOL_ROUNDS: z.coerce.number().int().min(1).max(12).default(6),
     MENTOR_DAILY_MESSAGE_LIMIT: z.coerce.number().int().min(1).default(60),

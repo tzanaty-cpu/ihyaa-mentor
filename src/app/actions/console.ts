@@ -20,11 +20,11 @@ export async function createSayingAction(_prev: SayingFormState, form: FormData)
         .filter(Boolean),
     });
   } catch (err) {
-    if (err instanceof z.ZodError) return { ok: false, message: "النص من ٥ لـ ١٢٠٠ حرف، والكتاب مطلوب." };
+    if (err instanceof z.ZodError) return { ok: false, message: "النص من ٥ إلى ١٢٠٠ حرف، والكتاب مطلوب." };
     throw err;
   }
   revalidatePath("/console");
-  return { ok: true, message: "اتضاف كمسودة. راجعه ثم اعتمده." };
+  return { ok: true, message: "أُضيف مسودةً. راجعه ثم اعتمده." };
 }
 
 export async function setSayingStatusAction(id: string, status: "draft" | "approved" | "retired") {

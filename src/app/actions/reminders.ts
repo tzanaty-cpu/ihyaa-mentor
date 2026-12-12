@@ -16,14 +16,15 @@ export async function createReminderAction(_prev: ReminderFormState, form: FormD
       timeOfDay: String(form.get("timeOfDay") ?? ""),
       daysOfWeek: form.getAll("days").map(Number),
       commitmentId: form.get("commitmentId") ? String(form.get("commitmentId")) : undefined,
+      channel: form.get("channel") === "email" ? "email" : "push",
     });
   } catch (err) {
-    if (err instanceof ReminderLimitError) return { ok: false, message: "وصلت للحد الأقصى (٢٠ تذكير). امسح تذكير قديم الأول." };
-    if (err instanceof z.ZodError) return { ok: false, message: "اكتب نص التذكير، واختار الوقت ويوم واحد على الأقل." };
+    if (err instanceof ReminderLimitError) return { ok: false, message: "بلغتَ الحد الأقصى (٢٠ تذكيرًا). احذف تذكيرًا قديمًا أولًا." };
+    if (err instanceof z.ZodError) return { ok: false, message: "اكتب نص التذكير، واختر الوقت ويومًا واحدًا على الأقل." };
     throw err;
   }
   revalidatePath("/reminders");
-  return { ok: true, message: "اتضاف التذكير." };
+  return { ok: true, message: "أُضيف التذكير." };
 }
 
 export async function toggleReminderAction(id: string, enabled: boolean): Promise<void> {

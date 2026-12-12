@@ -10,7 +10,7 @@ export default function DonatePage() {
     <div className="space-y-5">
       <PageHeader title="ادعم المشروع" />
       <p className="font-reading text-lg leading-loose">
-        التطبيق مجاني بالكامل، من غير إعلانات ومن غير اشتراك. تكلفته (الذكاء الاصطناعي والاستضافة) بتتغطّى من تبرعات المحبين، عشان يفضل متاح لكل
+        التطبيق مجاني بالكامل، بلا إعلانات ولا اشتراك. تُغطّى تكلفته (الذكاء الاصطناعي والاستضافة) من تبرعات المحبين، ليبقى متاحًا لكل
         طلاب الدكتور حسن.
       </p>
       {DONATION_URL || DONATION_DETAILS ? (
@@ -23,9 +23,9 @@ export default function DonatePage() {
           )}
         </div>
       ) : (
-        <p className="card text-muted">تفاصيل التبرع هتتضاف هنا قريبًا، بعد ما يتحدد الحساب اللي هيستقبل التبرعات.</p>
+        <p className="card text-muted">تُضاف تفاصيل التبرع هنا قريبًا، بعد تحديد الحساب الذي يستقبل التبرعات.</p>
       )}
-      <p className="text-sm text-muted">التبرع اختياري تمامًا، ومش بيغيّر أي حاجة في استخدامك للتطبيق.</p>
+      <p className="text-sm text-muted">التبرع اختياري تمامًا، ولا يغيّر شيئًا في استخدامك للتطبيق.</p>
     </div>
   );
 }

@@ -16,11 +16,22 @@ export default async function SettingsPage() {
         nickname={user.nickname ?? ""}
         weeklyReviewDay={user.weeklyReviewDay}
         reviewSampleOptIn={user.consents?.reviewSampleOptIn ?? false}
+        language={user.language}
+        register={user.register}
+        spiritualPref={user.spiritualPref}
       />
 
       <section className="card space-y-3">
+        <h2 className="font-semibold">سجلّ الجلسات</h2>
+        <p className="text-sm text-muted">جلساتك محفوظة في حسابك. يمكنك قراءة أي جلسة أو حذفها.</p>
+        <Link href="/chat" className="btn-secondary">
+          افتح السجلّ
+        </Link>
+      </section>
+
+      <section className="card space-y-3">
         <h2 className="font-semibold">بياناتك</h2>
-        <p className="text-sm text-muted">نزّل نسخة من كل بياناتك (المحادثات، البطاقات، الالتزامات، التذكيرات، المراجعات).</p>
+        <p className="text-sm text-muted">نزّل نسخة من كل بياناتك: الجلسات، والخلاصات، والالتزامات، والتذكيرات، والمراجعات.</p>
         <a href="/api/account/export" className="btn-secondary">
           تنزيل بياناتي
         </a>

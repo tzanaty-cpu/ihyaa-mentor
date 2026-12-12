@@ -1,6 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { and, asc, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type {
   BetaContentBlock,
   BetaContentBlockParam,
@@ -9,28 +9,58 @@ import type {
   BetaToolResultBlockParam,
   BetaToolUseBlock,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import type { ChatMessageView, NoticeCode, SessionCard, StreamEvent, ViewPart } from "@/lib/mentor-view";
+import { normalizeCard, type ChatMessageView, type NoticeCode, type StreamEvent, type ViewPart } from "@/lib/mentor-view";
 import { DEFAULT_TIMEZONE, localDate, zonedParts } from "@/lib/time";
+import type { SupportKind } from "@content/safety";
 import { db } from "@/server/db/client";
-import { commitments, conversations, messages, sessionCards, usageDaily, type User } from "@/server/db/schema";
+import {
+  commitments,
+  conversations,
+  messages,
+  practiceBacklog,
+  qualityFlags,
+  sessionCards,
+  usageDaily,
+  users,
+  type User,
+} from "@/server/db/schema";
 import { env } from "@/server/env";
 import { logger } from "@/server/logger";
 import { aad, decrypt, decryptJson, encryptJson } from "@/server/security/crypto";
 import { executeTool } from "./execute-tools";
 import { mentorModel } from "./model";
-import { contextBlock, systemBlocks } from "./prompt";
+import { appNote, contextBlock, promptVersion, sayingsText, systemBlocks, type ConversationContext } from "./prompt";
+import { takeDecisionNotes } from "./proposals";
+import { checkTurn, corpusOf, type Flag } from "./quality";
+import { checkSafety, type SafetyLabel } from "./safety-check";
 import { mentorTools } from "./tools";
 
 export const MAX_USER_MESSAGE_CHARS = 4000;
 const TURN_LOCK_SECONDS = 180;
-const WEEKDAYS_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+export type MenteeProfile = Pick<User, "id" | "nickname" | "timezone" | "language" | "register" | "spiritualPref">;
+export type SessionKind = "intro" | "regular" | "weekly_review";
 
 // ---------------------------------------------------------------------------
 // Conversations
 
-export async function startConversation(userId: string): Promise<string> {
-  const [row] = await db().insert(conversations).values({ userId }).returning({ id: conversations.id });
-  return row!.id;
+/** Starts a session. Any session still open is closed first, so there is one current session. */
+export async function startConversation(userId: string, kind?: SessionKind): Promise<string> {
+  const [user] = await db().select({ language: users.language }).from(users).where(eq(users.id, userId)).limit(1);
+  const version = await promptVersion();
+  return db().transaction(async (tx) => {
+    await tx
+      .update(conversations)
+      .set({ status: "closed", closedAt: new Date() })
+      .where(and(eq(conversations.userId, userId), eq(conversations.status, "open")));
+    const previous = await tx.$count(conversations, eq(conversations.userId, userId));
+    const [row] = await tx
+      .insert(conversations)
+      .values({ userId, kind: kind ?? (previous === 0 ? "intro" : "regular"), promptVersion: version, language: user?.language ?? "ar" })
+      .returning({ id: conversations.id });
+    return row!.id;
+  });
 }
 
 export async function openConversation(userId: string): Promise<string | null> {
@@ -43,24 +73,41 @@ export async function openConversation(userId: string): Promise<string | null> {
   return row?.id ?? null;
 }
 
-export async function listConversations(userId: string, limit = 50) {
-  return db()
-    .select({ id: conversations.id, status: conversations.status, createdAt: conversations.createdAt, updatedAt: conversations.updatedAt })
+export async function listConversations(userId: string, limit = 100) {
+  const rows = await db()
+    .select({
+      id: conversations.id,
+      status: conversations.status,
+      kind: conversations.kind,
+      objectiveEnc: conversations.objectiveEnc,
+      createdAt: conversations.createdAt,
+      updatedAt: conversations.updatedAt,
+    })
     .from(conversations)
     .where(eq(conversations.userId, userId))
     .orderBy(desc(conversations.updatedAt))
     .limit(limit);
+  return rows.map(({ objectiveEnc, ...r }) => ({ ...r, objective: objectiveEnc ? decrypt(objectiveEnc, aad.message(userId)) : null }));
+}
+
+/** Deletes one session with its messages and card; commitments made in it stay, unlinked. */
+export async function deleteConversation(userId: string, conversationId: string): Promise<boolean> {
+  const rows = await db()
+    .delete(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+    .returning({ id: conversations.id });
+  return rows.length > 0;
 }
 
 type StoredView = { parts: ViewPart[] };
 
-/** The conversation as the person sees it: assistant rows between two user messages merge into one bubble. */
+/** The session as the mentee sees it: assistant rows between two mentee messages merge into one bubble. */
 export async function loadConversationView(
   userId: string,
   conversationId: string,
-): Promise<{ status: "open" | "closed"; createdAt: Date; messages: ChatMessageView[] } | null> {
+): Promise<{ status: "open" | "closed"; kind: SessionKind; createdAt: Date; messages: ChatMessageView[] } | null> {
   const [conv] = await db()
-    .select({ status: conversations.status, createdAt: conversations.createdAt })
+    .select({ status: conversations.status, kind: conversations.kind, createdAt: conversations.createdAt })
     .from(conversations)
     .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
     .limit(1);
@@ -76,39 +123,74 @@ export async function loadConversationView(
   for (const row of rows) {
     if (!row.viewEnc) continue;
     const view = decryptJson<StoredView>(row.viewEnc, aad.message(userId));
+    const parts = view.parts.map((p) => (p.type === "card" ? { ...p, card: normalizeCard(p.card) } : p));
     if (row.kind === "user") {
-      out.push({ id: row.id, role: "user", parts: view.parts, createdAt: row.createdAt.toISOString() });
+      out.push({ id: row.id, role: "user", parts, createdAt: row.createdAt.toISOString() });
       continue;
     }
     const prev = out.at(-1);
     if (prev?.role === "assistant") {
-      prev.parts.push(...view.parts);
+      prev.parts.push(...parts);
       prev.id = row.id; // reports point at the latest row of the bubble
     } else {
-      out.push({ id: row.id, role: "assistant", parts: [...view.parts], createdAt: row.createdAt.toISOString() });
+      out.push({ id: row.id, role: "assistant", parts: [...parts], createdAt: row.createdAt.toISOString() });
     }
   }
-  return { status: conv.status, createdAt: conv.createdAt, messages: out };
+  return { status: conv.status, kind: conv.kind, createdAt: conv.createdAt, messages: await withProposalStates(userId, out) };
+}
+
+/** Proposal chips show their current state (confirmed, declined, or waiting). */
+async function withProposalStates(userId: string, view: ChatMessageView[]): Promise<ChatMessageView[]> {
+  const { proposalStates } = await import("./proposal-state");
+  const ids = view.flatMap((m) => m.parts.flatMap((p) => (p.type === "proposal" ? p.proposal.ids : [])));
+  if (ids.length === 0) return view;
+  const states = await proposalStates(userId, ids);
+  for (const m of view)
+    for (const p of m.parts) if (p.type === "proposal") p.proposal.state = states.get(p.proposal.ids[0]!) ?? p.proposal.state;
+  return view;
 }
 
 // ---------------------------------------------------------------------------
 // One turn
 
 export type TurnInput = {
-  user: Pick<User, "id" | "nickname" | "timezone">;
+  user: MenteeProfile;
   conversationId: string;
-  text: string;
+  /** The mentee's message; omit with `start: true` to have the mentor open the session. */
+  text?: string;
+  start?: boolean;
+  /** A session control pressed by the mentee: shown as their message, explained to the mentor in an app note. */
+  control?: SessionControl;
   emit: (event: StreamEvent) => void;
   signal?: AbortSignal;
   now?: Date;
 };
 
+export type SessionControl = "end" | "other";
+
+/** What the mentee sees in their bubble, and what the mentor is told. */
+export const CONTROLS: Record<SessionControl, { ar: string; en: string; note: string }> = {
+  end: {
+    ar: "أريد أن ننهي الجلسة ونلخّصها.",
+    en: "I'd like to end and summarise the session.",
+    note: "the mentee pressed 'end and summarise'. Move to the closing now: call close_session with the seven parts, then say farewell.",
+  },
+  other: {
+    ar: "اسألني شيئًا آخر.",
+    en: "Ask me something else.",
+    note: "the mentee pressed 'ask me something else'. Leave the current question without pressing, and offer one different angle on the same objective.",
+  },
+};
+
 export type TurnResult = { ok: true; closed: boolean } | { ok: false; code: NoticeCode | "not_found" | "closed" | "locked" | "invalid" };
+
+const SAFETY_SUPPORT: Record<Exclude<SafetyLabel, "none">, SupportKind> = { crisis: "crisis", abuse: "family", medical_emergency: "health" };
 
 export async function runTurn(input: TurnInput): Promise<TurnResult> {
   const { user, conversationId, emit } = input;
-  const text = input.text.trim();
-  if (!text || text.length > MAX_USER_MESSAGE_CHARS) return { ok: false, code: "invalid" };
+  const control = input.control ? CONTROLS[input.control] : null;
+  const text = control ? (user.language === "en" ? control.en : control.ar) : (input.text ?? "").trim();
+  if (!input.start && (!text || text.length > MAX_USER_MESSAGE_CHARS)) return { ok: false, code: "invalid" };
   const now = input.now ?? new Date();
   const e = env();
 
@@ -116,27 +198,61 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
   if (lock !== "ok") return { ok: false, code: lock };
 
   try {
+    const [conv] = await db()
+      .select({ kind: conversations.kind, language: conversations.language, promptVersion: conversations.promptVersion })
+      .from(conversations)
+      .where(eq(conversations.id, conversationId));
+    const history = await loadApiHistory(user.id, conversationId);
+    if (input.start && history.messages.length > 0) return { ok: true, closed: false }; // already opened (e.g. a second tab)
+
     const day = localDate(now, user.timezone || DEFAULT_TIMEZONE);
     const used = await countMessage(user.id, day);
     if (used > e.MENTOR_DAILY_MESSAGE_LIMIT) {
       emit({ type: "error", code: "daily_limit" });
       return { ok: false, code: "daily_limit" };
     }
-
-    const history = await loadApiHistory(user.id, conversationId);
     let seq = history.nextSeq;
 
+    // Build the mentee's turn: context on the first message, app notes, then their words.
     const userContent: BetaContentBlockParam[] = [];
     if (history.messages.length === 0) {
-      userContent.push({ type: "text", text: contextBlock(await buildContext(user, conversationId, now)) });
+      userContent.push({ type: "text", text: contextBlock(await buildContext(user, conversationId, conv?.kind ?? "regular", now)) });
     }
-    userContent.push({ type: "text", text });
+    const notes: string[] = [];
+    if (input.start) notes.push(`session_start kind=${conv?.kind ?? "regular"}`);
+    if (control) notes.push(control.note);
+    for (const n of await takeDecisionNotes(user.id, conversationId)) notes.push(n);
+    if (conv && conv.language !== user.language) {
+      notes.push(`the mentee switched the language to ${user.language === "en" ? "English" : "Arabic"}; answer in it from now on`);
+      await db().update(conversations).set({ language: user.language }).where(eq(conversations.id, conversationId));
+    }
+
+    let safety: SafetyLabel = "none";
+    if (!input.start && !control) {
+      safety = await checkSafety(text, input.signal);
+      if (safety !== "none") {
+        notes.push(
+          `safety check: this message may signal ${safety.replace("_", " ")}. Pause mentoring and respond with direct care per MENTOR.md. Verified contacts are already on screen; do not write numbers.`,
+        );
+      }
+    }
+    if (notes.length) userContent.push({ type: "text", text: appNote(notes.join("\n")) });
+    if (!input.start) userContent.push({ type: "text", text });
+
     const apiMessages: BetaMessageParam[] = [...history.messages, { role: "user", content: userContent }];
-    await insertRow(user.id, conversationId, seq++, "user", userContent, { parts: [{ type: "text", text }] });
+    // An opening turn is invisible to the mentee (view null): the mentor speaks first.
+    await insertRow(user.id, conversationId, seq++, "user", userContent, input.start ? null : { parts: [{ type: "text", text }] });
+
+    if (safety !== "none") {
+      const part: ViewPart = { type: "support", kind: SAFETY_SUPPORT[safety] };
+      await insertViewOnly(user.id, conversationId, seq++, part);
+      emit({ type: "part", part });
+      await flag(user.id, conversationId, null, conv?.promptVersion ?? null, [{ kind: "safety_hit", detail: safety }]);
+    }
 
     const system = await systemBlocks();
+    const corpus = corpusOf(await sayingsText());
     const model = mentorModel();
-    let closed = false;
     let lastAssistantId: string | null = null;
 
     for (let round = 0; round < e.MENTOR_MAX_TOOL_ROUNDS; round++) {
@@ -174,23 +290,27 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
         break;
       }
 
+      const visibleText = textOf(message.content);
+
       if (toolUses.length === 0) {
         lastAssistantId = await insertRow(user.id, conversationId, seq++, "assistant", message.content, { parts: viewParts(message.content, new Map()) }, model.id, message);
         apiMessages.push({ role: "assistant", content: message.content as BetaContentBlockParam[] });
+        await flag(user.id, conversationId, lastAssistantId, conv?.promptVersion ?? null, checkTurn(visibleText, corpus));
         if (message.stop_reason === "max_tokens") emit({ type: "part", part: { type: "notice", code: "truncated" } });
         break;
       }
 
       const results: BetaToolResultBlockParam[] = [];
       const partsByToolId = new Map<string, ViewPart>();
+      const toolFlags: Flag[] = [];
       for (const block of toolUses) {
-        const outcome = await executeTool(block, { userId: user.id, conversationId });
+        const outcome = await executeTool(block, { userId: user.id, conversationId, timezone: user.timezone || DEFAULT_TIMEZONE });
         results.push(outcome.result);
         if (outcome.part) {
           partsByToolId.set(block.id, outcome.part);
           emit({ type: "part", part: outcome.part });
         }
-        if (outcome.closedSession) closed = true;
+        if (outcome.checkText) toolFlags.push(...checkTurn(outcome.checkText, corpus).filter((f) => f.kind === "unverified_quote"));
       }
 
       lastAssistantId = await db().transaction(async (tx) => {
@@ -198,13 +318,14 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
         await insertRow(user.id, conversationId, seq++, "tool_results", results, null, null, undefined, tx);
         return id;
       });
+      await flag(user.id, conversationId, lastAssistantId, conv?.promptVersion ?? null, [...(visibleText ? checkTurn(visibleText, corpus) : []), ...toolFlags]);
       apiMessages.push({ role: "assistant", content: message.content as BetaContentBlockParam[] });
       apiMessages.push({ role: "user", content: results });
     }
 
     await db().update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, conversationId));
-    emit({ type: "done", messageId: lastAssistantId, closed });
-    return { ok: true, closed };
+    emit({ type: "done", messageId: lastAssistantId, closed: false });
+    return { ok: true, closed: false };
   } finally {
     await db().update(conversations).set({ turnLockUntil: null }).where(eq(conversations.id, conversationId));
   }
@@ -212,6 +333,22 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
 
 // ---------------------------------------------------------------------------
 // Helpers
+
+function textOf(content: BetaContentBlock[]): string {
+  return content
+    .filter((b) => b.type === "text")
+    .map((b) => (b as { text: string }).text)
+    .join("\n")
+    .trim();
+}
+
+async function flag(userId: string, conversationId: string, messageId: string | null, version: string | null, flags: Flag[] | { kind: "safety_hit"; detail: string }[]) {
+  if (flags.length === 0) return;
+  await db()
+    .insert(qualityFlags)
+    .values(flags.map((f) => ({ userId, conversationId, messageId, kind: f.kind, detail: f.detail, promptVersion: version })));
+  logger.info({ event: "mentor.quality_flags", conversationId, kinds: flags.map((f) => f.kind) }, "quality flags");
+}
 
 async function acquireTurnLock(userId: string, conversationId: string, now: Date): Promise<"ok" | "not_found" | "closed" | "locked"> {
   const [locked] = await db()
@@ -288,13 +425,18 @@ async function insertRow(
   return row!.id;
 }
 
-async function insertNotice(userId: string, conversationId: string, seq: number, code: NoticeCode): Promise<void> {
+/** A row the mentee sees but the model never replays (notices, the safety panel). */
+async function insertViewOnly(userId: string, conversationId: string, seq: number, part: ViewPart): Promise<void> {
   await db()
     .insert(messages)
-    .values({ conversationId, userId, seq, kind: "notice", apiEnc: null, viewEnc: encryptJson({ parts: [{ type: "notice", code }] }, aad.message(userId)) });
+    .values({ conversationId, userId, seq, kind: "notice", apiEnc: null, viewEnc: encryptJson({ parts: [part] }, aad.message(userId)) });
 }
 
-/** Text blocks become text, tool calls become the card the app rendered; thinking and other blocks are not shown. */
+async function insertNotice(userId: string, conversationId: string, seq: number, code: NoticeCode): Promise<void> {
+  await insertViewOnly(userId, conversationId, seq, { type: "notice", code });
+}
+
+/** Text blocks become text, tool calls become what the app rendered; thinking and other blocks are not shown. */
 export function viewParts(content: BetaContentBlock[], partsByToolId: Map<string, ViewPart>): ViewPart[] {
   const parts: ViewPart[] = [];
   for (const block of content) {
@@ -328,28 +470,44 @@ async function recordUsage(userId: string, day: string, message: BetaMessage): P
     .where(and(eq(usageDaily.userId, userId), eq(usageDaily.day, day)));
 }
 
-async function buildContext(user: TurnInput["user"], conversationId: string, now: Date) {
+async function buildContext(user: MenteeProfile, conversationId: string, kind: SessionKind, now: Date): Promise<ConversationContext> {
   const tz = user.timezone || DEFAULT_TIMEZONE;
   const p = zonedParts(now, tz);
   const [lastCard] = await db()
-    .select({ cardEnc: sessionCards.cardEnc })
+    .select({ cardEnc: sessionCards.cardEnc, createdAt: sessionCards.createdAt })
     .from(sessionCards)
-    .where(and(eq(sessionCards.userId, user.id), sql`${sessionCards.conversationId} <> ${conversationId}`))
+    .where(and(eq(sessionCards.userId, user.id), ne(sessionCards.conversationId, conversationId)))
     .orderBy(desc(sessionCards.createdAt))
     .limit(1);
   const open = await db()
-    .select({ textEnc: commitments.textEnc })
+    .select({ textEnc: commitments.textEnc, dueText: commitments.dueText })
     .from(commitments)
-    .where(and(eq(commitments.userId, user.id), isNull(commitments.archivedAt)))
+    .where(and(eq(commitments.userId, user.id), eq(commitments.state, "active"), isNull(commitments.archivedAt)))
     .orderBy(desc(commitments.createdAt))
-    .limit(5);
+    .limit(10);
+  const backlog = await db()
+    .select({ textEnc: practiceBacklog.textEnc })
+    .from(practiceBacklog)
+    .where(and(eq(practiceBacklog.userId, user.id), isNull(practiceBacklog.startedAt)))
+    .orderBy(asc(practiceBacklog.position))
+    .limit(10);
+  const [agendaRow] = await db().select({ enc: users.reviewAgendaEnc }).from(users).where(eq(users.id, user.id));
+  const agenda = agendaRow?.enc ? (JSON.parse(decrypt(agendaRow.enc, aad.review(user.id))) as string[]) : [];
+
   return {
-    nickname: user.nickname ?? "صديقي",
-    localDate: localDate(now, tz),
-    localTime: `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`,
-    weekdayAr: WEEKDAYS_AR[p.weekday]!,
-    bringNextTime: lastCard ? decryptJson<SessionCard>(lastCard.cardEnc, aad.card(user.id)).bringNextTime : null,
-    openCommitments: open.map((c) => decrypt(c.textEnc, aad.commitment(user.id))),
+    name: user.nickname ?? "",
+    language: user.language,
+    register: user.register,
+    spiritual: user.spiritualPref,
+    timezone: tz,
+    today: `${WEEKDAYS[p.weekday]} ${localDate(now, tz)} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`,
+    kind,
+    lastSummary: lastCard
+      ? { ...normalizeCard(decryptJson(lastCard.cardEnc, aad.card(user.id))), date: localDate(lastCard.createdAt, tz) }
+      : null,
+    openCommitments: open.map((c) => ({ text: decrypt(c.textEnc, aad.commitment(user.id)), due: c.dueText })),
+    backlog: backlog.map((b) => decrypt(b.textEnc, aad.commitment(user.id))),
+    reviewAgenda: agenda,
   };
 }
 

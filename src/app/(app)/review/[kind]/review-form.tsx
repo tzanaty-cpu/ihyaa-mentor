@@ -13,7 +13,7 @@ export function ReviewForm({ kind, questions, existing }: Props) {
   if (state.ok) {
     return (
       <div className="card space-y-3 text-center" role="status">
-        <p className="font-reading text-lg">تقبّل الله منك. اتحفظت مراجعتك.</p>
+        <p className="font-reading text-lg">تقبّل الله منك. حُفظت مراجعتك.</p>
         <Link href="/home" className="btn-primary">
           الرئيسية
         </Link>

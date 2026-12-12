@@ -18,7 +18,7 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
   const reminders = await listReminders(user.id);
   return (
     <div className="space-y-6">
-      <PageHeader title="التذكيرات" lead="التذكير هو اللي بيحوّل الكلام لممارسة. اختار وقت يناسب يومك." />
+      <PageHeader title="التذكيرات" lead="التذكير يحوّل النية إلى ممارسة. اختر وقتًا يناسب يومك." />
       <PushToggle vapidPublicKey={pushEnabled() ? env().VAPID_PUBLIC_KEY! : null} />
       <ReminderForm commitmentId={commitmentText ? commitment! : undefined} defaultLabel={commitmentText ?? ""} />
       <ReminderList items={reminders} />

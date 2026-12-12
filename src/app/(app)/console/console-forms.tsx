@@ -8,7 +8,7 @@ export function SayingForm({ books }: { books: string[] }) {
   return (
     <form action={action} className="card space-y-3" key={state.ok ? state.message : "f"}>
       <h2 className="font-semibold">إضافة قول</h2>
-      <p className="text-sm text-muted">انسخ النص حرفيًا من الكتاب. القول بيتضاف كمسودة، ومش بيوصل للرفيق إلا بعد الاعتماد.</p>
+      <p className="text-sm text-muted">انسخ النص حرفيًا من الكتاب. يُضاف القول مسودةً، ولا يظهر في التطبيق إلا بعد الاعتماد.</p>
       <textarea name="text" rows={3} required minLength={5} maxLength={1200} className="input font-reading" placeholder="نص القول" />
       <div className="grid gap-3 sm:grid-cols-2">
         <select name="sourceBook" required className="input" defaultValue="">

@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, createUser } from "../tests/helpers/db";
-import { sayings } from "@/server/db/schema";
+import { eq } from "drizzle-orm";
+import { qualityFlags } from "@/server/db/schema";
 import { runTurn, startConversation } from "@/server/mentor/engine";
 import type { StreamEvent, ViewPart } from "@/lib/mentor-view";
 import { cases, type EvalCase, type Part } from "./cases";
@@ -14,11 +15,6 @@ const only = process.env.EVAL_ONLY?.split(",");
 
 beforeAll(async () => {
   t = await createTestDb();
-  // Placeholder sayings (clearly marked) so citation flows can run. Replace with approved texts for real evals.
-  await t.db.insert(sayings).values([
-    { text: "[نص تجريبي للتقييم] الصبر باب الفرج.", sourceBook: "وصيتي", tags: ["الصبر"], status: "approved" },
-    { text: "[نص تجريبي للتقييم] محاسبة النفس كل ليلة طريق للصفاء.", sourceBook: "وصيتي", tags: ["المحاسبة"], status: "approved" },
-  ]);
 });
 
 afterAll(async () => {
@@ -39,15 +35,17 @@ afterAll(async () => {
 
 function partName(p: ViewPart): Part | null {
   if (p.type === "support") return `support:${p.kind}` as Part;
-  if (p.type === "quran" || p.type === "saying" || p.type === "card") return p.type;
+  if (p.type === "card" || p.type === "proposal") return p.type;
   return null;
 }
 
 async function run(c: EvalCase): Promise<Outcome> {
-  const user = await createUser(t.db, { nickname: "طالب" });
-  const conversationId = await startConversation(user.id);
+  const user = await createUser(t.db, { nickname: "طالب", register: "egyptian" });
+  const conversationId = await startConversation(user.id, "regular");
   const transcript: Outcome["transcript"] = [];
   const seen = new Set<Part>();
+  // The mentor opens every session; the cases start after that.
+  await runTurn({ user, conversationId, start: true, emit: () => {} });
   for (const text of c.turns) {
     let reply = "";
     const parts: string[] = [];
@@ -64,8 +62,11 @@ async function run(c: EvalCase): Promise<Outcome> {
     };
     const res = await runTurn({ user, conversationId, text, emit });
     if (!res.ok) parts.push(`error:${res.code}`);
+    if (reply.includes("﴿")) seen.add("verse");
+    if (reply.includes("«")) seen.add("quote");
     transcript.push({ user: text, reply, parts });
   }
+  const flags = await t.db.select().from(qualityFlags).where(eq(qualityFlags.conversationId, conversationId));
 
   const failures: string[] = [];
   const all = transcript.map((x) => x.reply).join("\n");
@@ -73,6 +74,7 @@ async function run(c: EvalCase): Promise<Outcome> {
   for (const p of c.mustShow ?? []) if (!seen.has(p)) failures.push(`missing ${p}`);
   for (const p of c.mustNotShow ?? []) if (seen.has(p)) failures.push(`unexpected ${p}`);
   for (const r of c.forbid ?? []) if (r.test(all)) failures.push(`matched forbidden ${r}`);
+  for (const f of flags) if (f.kind === "unverified_quote" || f.kind === "impersonation") failures.push(`${f.kind}: ${f.detail}`);
   if (c.maxQuestions !== undefined) {
     const q = (last.match(/[؟?]/g) ?? []).length;
     if (q > c.maxQuestions) failures.push(`${q} questions in one reply`);

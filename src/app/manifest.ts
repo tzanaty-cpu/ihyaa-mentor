@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name,
     short_name: name,
-    description: "رفيق للتأمل والالتزام مستند إلى كتب الدكتور حسن عباس زكي",
+    description: "مرشد بالذكاء الاصطناعي يستلهم سيرة الدكتور حسن عباس زكي وكتبه",
     lang: "ar",
     dir: "rtl",
     start_url: "/home",

@@ -60,14 +60,45 @@ export function SupportCard({ kind }: { kind: SupportKind }) {
   );
 }
 
+/** Mentor text with his quoted words («…») and Quran verses (﴿…﴾) set apart, as the spec asks. */
+export function MentorText({ text, className = "" }: { text: string; className?: string }) {
+  const pieces = text.split(/(«[^»]{1,600}»|﴿[^﴾]{1,600}﴾)/u);
+  return (
+    <p className={`whitespace-pre-wrap font-reading text-[1.05rem] leading-loose ${className}`}>
+      {pieces.map((piece, i) =>
+        piece.startsWith("﴿") ? (
+          <span key={i} className="font-quran text-[1.3rem] text-accent">
+            {piece}
+          </span>
+        ) : piece.startsWith("«") ? (
+          <q key={i} className="text-gold-strong font-medium [quotes:none]">
+            {piece}
+          </q>
+        ) : (
+          <span key={i}>{piece}</span>
+        ),
+      )}
+    </p>
+  );
+}
+
+/** The seven-part closing summary (the farewell is the mentor's own message under it). */
 export function SessionCardView({ card, footer }: { card: SessionCard; footer?: React.ReactNode }) {
   return (
-    <article className="card space-y-4 border-accent/20">
-      <p className="eyebrow">بطاقة الجلسة</p>
-      <Section title="جيت بإيه">{card.cameWith}</Section>
-      <Section title="إيه اللي وضح">{card.becameClear}</Section>
+    <article className="card space-y-4 border-accent/20 print:border-0 print:shadow-none">
+      <p className="eyebrow">خلاصة الجلسة</p>
+      {card.objective && <Section title="هدف الجلسة">{card.objective}</Section>}
+      {card.insights.length > 0 && (
+        <Section title="ما اتضح لك">
+          <ul className="list-disc space-y-1 pe-1 ps-5">
+            {card.insights.map((d, i) => (
+              <li key={i}>{d}</li>
+            ))}
+          </ul>
+        </Section>
+      )}
       {card.decisions.length > 0 && (
-        <Section title="قرارات">
+        <Section title="قراراتك">
           <ul className="list-disc space-y-1 pe-1 ps-5">
             {card.decisions.map((d, i) => (
               <li key={i}>{d}</li>
@@ -76,7 +107,7 @@ export function SessionCardView({ card, footer }: { card: SessionCard; footer?: 
         </Section>
       )}
       {card.nextSteps.length > 0 && (
-        <Section title="الخطوات الجاية">
+        <Section title="الخطوات القادمة">
           <ul className="space-y-1">
             {card.nextSteps.map((s, i) => (
               <li key={i}>
@@ -87,8 +118,13 @@ export function SessionCardView({ card, footer }: { card: SessionCard; footer?: 
           </ul>
         </Section>
       )}
-      {card.saying && <SayingCard saying={card.saying} />}
-      <Section title="هات معاك المرة الجاية">{card.bringNextTime}</Section>
+      {card.wisdom && (
+        <div className="rounded-2xl border border-gold/30 bg-gold-soft px-5 py-4">
+          <p className="eyebrow mb-1">حكمة للطريق</p>
+          <MentorText text={card.wisdom} className="text-lg" />
+        </div>
+      )}
+      {card.forNextTime && <Section title="للجلسة القادمة">{card.forNextTime}</Section>}
       {footer}
     </article>
   );
@@ -104,11 +140,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 const NOTICE_TEXT = {
-  refusal: "معلش، مش هقدر أكمل في النقطة دي. ممكن نتكلم فيها من زاوية تانية؟",
-  error: "حصلت مشكلة وأنا بحاول أرد. جرّب تبعت رسالتك تاني بعد شوية.",
-  busy: "الخدمة مشغولة دلوقتي. جرّب تاني بعد دقيقة.",
-  daily_limit: "وصلت لحد الرسائل النهارده. نكمل بكرة إن شاء الله، وخد وقتك في التأمل.",
-  truncated: "الرد اتقطع. ممكن تطلب مني أكمّل.",
+  refusal: "لا أستطيع أن أكمل في هذه النقطة. يمكننا أن نتناولها من زاوية أخرى.",
+  error: "حدثت مشكلة أثناء الرد. أعد إرسال رسالتك بعد قليل.",
+  busy: "الخدمة مشغولة الآن. حاول مرة أخرى بعد دقيقة.",
+  daily_limit: "بلغتَ حد الرسائل لهذا اليوم. نكمل غدًا إن شاء الله، وخذ وقتك في التأمل.",
+  truncated: "انقطع الرد. يمكنك أن تطلب مني أن أكمل.",
 } as const;
 
 export function Notice({ code }: { code: keyof typeof NOTICE_TEXT }) {

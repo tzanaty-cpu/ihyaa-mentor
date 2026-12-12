@@ -10,25 +10,25 @@ export default async function Landing() {
     <div className="space-y-8 pt-6">
       <section className="space-y-4">
         <p className="eyebrow">لطلاب الدكتور حسن عباس زكي وقرّائه</p>
-        <h1 className="text-3xl font-semibold leading-snug sm:text-4xl">رفيق هادئ يساعدك تحوّل اللي بتقراه لممارسة يومية</h1>
+        <h1 className="text-3xl font-semibold leading-snug sm:text-4xl">مرشد هادئ يساعدك على أن تحوّل ما تقرؤه إلى ممارسة يومية</h1>
         <p className="text-lg text-muted">
-          {appName} مساحة تتأمل فيها حالك، وتربط كلام الدكتور حسن بحياتك، وتخرج من كل جلسة بخطوة صغيرة وتذكير يساعدك تلتزم بيها.
+          {appName} مساحة تتأمل فيها حالك، وتصل فيها سيرة الدكتور حسن وكلامه بحياتك، وتخرج من كل جلسة بخطوة صغيرة وتذكير يعينك على الالتزام بها.
         </p>
         <div className="flex flex-wrap gap-3 pt-2">
           <Link href="/login" className="btn-primary">
             ابدأ
           </Link>
           <Link href="/about" className="btn-secondary">
-            إيه هو التطبيق ده؟
+            ما هذا التطبيق؟
           </Link>
         </div>
       </section>
 
       <section className="grid gap-3 sm:grid-cols-3">
         {[
-          ["جلسة تأمل", "سؤال واحد في كل مرة، بهدوء، لحد ما توصل لخطوة واضحة."],
-          ["بطاقة وتذكير", "بتتحفظ لك خلاصة الجلسة، وتقدر تحوّل كل خطوة لتذكير بلمسة."],
-          ["محاسبة النفس", "مراجعة مسائية في دقيقتين، ومراجعة أسبوعية في اليوم اللي تختاره."],
+          ["جلسة إرشاد", "سؤال واحد في كل مرة، بهدوء، حتى تصل إلى خطوة واضحة."],
+          ["خلاصة وتذكير", "تُحفظ لك خلاصة كل جلسة، ويقترح المرشد تذكيرًا لا يُعتمد إلا بموافقتك."],
+          ["محاسبة النفس", "مراجعة مسائية في دقيقتين، ومراجعة أسبوعية في اليوم الذي تختاره."],
         ].map(([title, body]) => (
           <div key={title} className="card">
             <h2 className="font-semibold">{title}</h2>
@@ -38,7 +38,7 @@ export default async function Landing() {
       </section>
 
       <p className="rounded-2xl bg-accent-soft px-5 py-4 text-[0.95rem]">
-        التطبيق ذكاء اصطناعي بيستند لكتب الدكتور حسن. هو مش الدكتور حسن، ومش شيخ، ومش بيفتي. مجاني بالكامل، وقائم على التبرعات.
+        {appName} مرشد بالذكاء الاصطناعي يستلهم سيرة الدكتور حسن وكتبه. ليس هو الدكتور حسن، وليس شيخًا، ولا يفتي. مجاني بالكامل، وقائم على التبرعات.
       </p>
     </div>
   );

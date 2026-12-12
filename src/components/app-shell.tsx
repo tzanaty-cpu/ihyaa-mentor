@@ -5,7 +5,7 @@ import { NavLink } from "./nav-link";
 const NAV = [
   { href: "/home", label: "الرئيسية", Icon: HomeIcon },
   { href: "/chat", label: "الجلسات", Icon: ChatIcon },
-  { href: "/cards", label: "البطاقات", Icon: CardIcon },
+  { href: "/cards", label: "الخلاصات", Icon: CardIcon },
   { href: "/reminders", label: "التذكيرات", Icon: BellIcon },
   { href: "/settings", label: "الإعدادات", Icon: SettingsIcon },
 ];

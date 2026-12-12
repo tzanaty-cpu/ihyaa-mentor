@@ -12,7 +12,7 @@ function daysLabel(days: number[]): string {
 
 export function ReminderList({ items }: { items: ReminderView[] }) {
   const [pending, start] = useTransition();
-  if (items.length === 0) return <p className="text-sm text-muted">لسه مفيش تذكيرات.</p>;
+  if (items.length === 0) return <p className="text-sm text-muted">لا توجد تذكيرات بعد.</p>;
   return (
     <ul className="space-y-2" aria-busy={pending}>
       {items.map((r) => (
@@ -22,7 +22,12 @@ export function ReminderList({ items }: { items: ReminderView[] }) {
           </span>
           <div className="flex-1">
             <p className={r.enabled ? "" : "text-muted line-through"}>{r.label}</p>
-            <p className="text-xs text-muted">{daysLabel(r.daysOfWeek)}</p>
+            <p className="text-xs text-muted">
+              {daysLabel(r.daysOfWeek)} · {r.channel === "email" ? "بالبريد" : "إشعار"} ·{" "}
+              <a href={`/api/reminders/${r.id}/ics`} className="text-accent underline" download>
+                أضفه إلى تقويمي
+              </a>
+            </p>
           </div>
           <label className="flex items-center gap-1.5 text-sm">
             <input
@@ -34,7 +39,7 @@ export function ReminderList({ items }: { items: ReminderView[] }) {
             مفعّل
           </label>
           <button type="button" className="text-sm text-muted hover:text-danger" onClick={() => start(() => deleteReminderAction(r.id))}>
-            مسح
+            حذف
           </button>
         </li>
       ))}

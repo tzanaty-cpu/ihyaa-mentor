@@ -7,7 +7,7 @@ export default function LoginPage() {
   return (
     <div className="mx-auto max-w-md pt-8">
       <h1 className="text-2xl font-semibold">الدخول</h1>
-      <p className="mt-1 text-muted">اكتب إيميلك وهنبعتلك رابط دخول. مش محتاج كلمة سر.</p>
+      <p className="mt-1 text-muted">اكتب بريدك الإلكتروني وسنرسل لك رابط دخول، دون كلمة مرور.</p>
       <LoginForm />
     </div>
   );

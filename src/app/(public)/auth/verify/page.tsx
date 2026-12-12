@@ -13,17 +13,17 @@ export default async function VerifyPage({ searchParams }: { searchParams: Promi
   if (error || !token) {
     return (
       <div className="mx-auto max-w-md pt-8">
-        <h1 className="text-2xl font-semibold">الرابط مش صالح</h1>
-        <p className="mt-1 text-muted">ممكن يكون انتهى أو اتستخدم قبل كده. اطلب رابط جديد.</p>
+        <h1 className="text-2xl font-semibold">الرابط غير صالح</h1>
+        <p className="mt-1 text-muted">ربما انتهت صلاحيته أو استُخدم من قبل. اطلب رابطًا جديدًا.</p>
         <Link href="/login" className="btn-primary mt-6">
-          اطلب رابط جديد
+          اطلب رابطًا جديدًا
         </Link>
       </div>
     );
   }
   return (
     <div className="mx-auto max-w-md pt-8">
-      <h1 className="text-2xl font-semibold">أهلًا بيك</h1>
+      <h1 className="text-2xl font-semibold">مرحبًا بك</h1>
       <p className="mt-1 text-muted">اضغط للدخول.</p>
       <form action={verifyLoginAction} className="mt-6">
         <input type="hidden" name="token" value={token} />

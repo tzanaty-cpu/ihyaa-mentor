@@ -9,8 +9,8 @@ export function LoginForm() {
   if (state.status === "sent") {
     return (
       <div className="card mt-6 space-y-2" role="status">
-        <h2 className="font-semibold">راجع إيميلك</h2>
-        <p className="text-muted">لو الإيميل صحيح، هيوصلك رابط الدخول خلال دقيقة. الرابط صالح لمدة ٢٠ دقيقة ولمرة واحدة.</p>
+        <h2 className="font-semibold">راجع بريدك</h2>
+        <p className="text-muted">إن كان العنوان صحيحًا فسيصلك رابط الدخول خلال دقيقة. الرابط صالح ٢٠ دقيقة ولمرة واحدة.</p>
         {state.devLink && (
           <a href={state.devLink} className="btn-secondary mt-2" data-testid="dev-login-link">
             (بيئة التطوير) افتح رابط الدخول
@@ -24,7 +24,7 @@ export function LoginForm() {
     <form action={action} className="mt-6 space-y-4">
       <div>
         <label htmlFor="email" className="label">
-          الإيميل
+          البريد الإلكتروني
         </label>
         <input id="email" name="email" type="email" required autoComplete="email" inputMode="email" dir="ltr" className="input text-left" />
       </div>
@@ -34,7 +34,7 @@ export function LoginForm() {
         </p>
       )}
       <button type="submit" className="btn-primary w-full" disabled={pending}>
-        {pending ? "جاري الإرسال…" : "ابعتلي رابط الدخول"}
+        {pending ? "جارٍ الإرسال…" : "أرسل لي رابط الدخول"}
       </button>
     </form>
   );

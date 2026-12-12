@@ -9,8 +9,8 @@ import { ReviewForm } from "./review-form";
 export const metadata: Metadata = { title: "المراجعة" };
 
 const COPY: Record<ReviewKind, { title: string; lead: string }> = {
-  evening: { title: "محاسبة النفس", lead: "دقيقتين بهدوء قبل النوم. اكتب اللي يجي في بالك، ولو كلمة." },
-  weekly: { title: "المراجعة الأسبوعية", lead: "نظرة على أسبوعك كله، من غير قسوة على نفسك." },
+  evening: { title: "محاسبة النفس", lead: "دقيقتان بهدوء قبل النوم. اكتب ما يخطر لك، ولو كلمة." },
+  weekly: { title: "المراجعة الأسبوعية", lead: "نظرة على أسبوعك كله، دون قسوة على نفسك." },
 };
 
 export default async function ReviewPage({ params }: { params: Promise<{ kind: string }> }) {

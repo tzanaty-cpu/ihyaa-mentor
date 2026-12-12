@@ -9,7 +9,7 @@ const appName = getAppName();
 
 export const metadata: Metadata = {
   title: { default: appName, template: `%s · ${appName}` },
-  description: "رفيق للتأمل والالتزام مستند إلى كتب الدكتور حسن عباس زكي",
+  description: "مرشد بالذكاء الاصطناعي يستلهم سيرة الدكتور حسن عباس زكي وكتبه",
   applicationName: appName,
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: appName, statusBarStyle: "default" },

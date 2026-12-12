@@ -9,7 +9,7 @@ export function Prose({ children }: { children: React.ReactNode }) {
 export function DraftBanner() {
   return (
     <p role="note" className="rounded-xl border border-gold/40 bg-gold-soft px-4 py-2 text-sm">
-      مسودة: النص ده لسه بيتراجع من محامٍ مختص بحماية البيانات قبل الإطلاق.
+      مسودة: يراجع هذا النص محامٍ مختص بحماية البيانات قبل الإطلاق.
     </p>
   );
 }

@@ -15,13 +15,38 @@ export type QuranView = {
   verses: { ayah: number; text: string }[];
 };
 
+/** The seven-part closing summary from MENTOR.md (the farewell is the mentor's message itself). */
 export type SessionCard = {
-  cameWith: string;
-  becameClear: string;
+  objective: string;
+  insights: string[];
   decisions: string[];
   nextSteps: { text: string; when?: string }[];
-  saying: SayingView | null;
-  bringNextTime: string;
+  wisdom: string;
+  forNextTime: string;
+};
+
+/** Reads a stored card, including the shape used before the mentor skill was installed. */
+export function normalizeCard(raw: unknown): SessionCard {
+  const c = (raw ?? {}) as Record<string, unknown>;
+  const arr = (v: unknown) => (Array.isArray(v) ? (v as string[]) : typeof v === "string" && v ? [v] : []);
+  const legacySaying = c.saying as { text?: string } | null | undefined;
+  return {
+    objective: String(c.objective ?? c.cameWith ?? ""),
+    insights: arr(c.insights ?? c.becameClear),
+    decisions: arr(c.decisions),
+    nextSteps: Array.isArray(c.nextSteps) ? (c.nextSteps as SessionCard["nextSteps"]) : [],
+    wisdom: String(c.wisdom ?? (legacySaying?.text ? `«${legacySaying.text}»` : "")),
+    forNextTime: String(c.forNextTime ?? c.bringNextTime ?? ""),
+  };
+}
+
+export type ProposalView = {
+  kind: "commitment" | "reminder" | "review";
+  /** Rows confirmed or declined together. */
+  ids: string[];
+  title: string;
+  detail: string | null;
+  state: "proposed" | "active" | "declined";
 };
 
 export type NoticeCode = "refusal" | "error" | "busy" | "daily_limit" | "truncated";
@@ -32,6 +57,7 @@ export type ViewPart =
   | { type: "quran"; quote: QuranView }
   | { type: "support"; kind: SupportKind }
   | { type: "card"; cardId: string; card: SessionCard; commitmentIds: string[] }
+  | { type: "proposal"; proposal: ProposalView }
   | { type: "notice"; code: NoticeCode };
 
 export type ChatMessageView = {

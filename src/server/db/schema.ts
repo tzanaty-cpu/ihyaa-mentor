@@ -33,6 +33,14 @@ export const reviewKindEnum = pgEnum("review_kind", ["evening", "weekly"]);
 export const sayingStatusEnum = pgEnum("saying_status", ["draft", "approved", "retired"]);
 export const reportReasonEnum = pgEnum("report_reason", ["wrong_quote", "religious_error", "harmful", "tone", "other"]);
 export const reportStatusEnum = pgEnum("report_status", ["open", "reviewed", "dismissed"]);
+export const languageEnum = pgEnum("language", ["ar", "en"]);
+export const registerEnum = pgEnum("register", ["msa", "egyptian", "en"]);
+export const spiritualPrefEnum = pgEnum("spiritual_pref", ["none", "light", "full"]);
+export const sessionKindEnum = pgEnum("session_kind", ["intro", "regular", "weekly_review"]);
+/** proposed: the mentor suggested it and the mentee has not answered; active: confirmed; declined: turned down. */
+export const proposalStateEnum = pgEnum("proposal_state", ["proposed", "active", "declined"]);
+export const reminderChannelEnum = pgEnum("reminder_channel", ["push", "email"]);
+export const qualityFlagKindEnum = pgEnum("quality_flag_kind", ["multi_question", "unverified_quote", "impersonation", "safety_hit"]);
 
 export type Consents = {
   /** Version of the onboarding disclosures the person accepted. */
@@ -41,6 +49,8 @@ export type Consents = {
   residesInEgypt: boolean;
   /** Opt-in: a reviewer may read anonymised samples of conversations. */
   reviewSampleOptIn: boolean;
+  /** Conversations are kept for the life of the account (the person can delete any of them, or everything). */
+  historyConsent?: boolean;
   acceptedAt: string;
 };
 
@@ -54,6 +64,12 @@ export const users = pgTable(
     timezone: text("timezone").notNull().default("Africa/Cairo"),
     /** 0 = Sunday … 6 = Saturday; null until chosen. */
     weeklyReviewDay: smallint("weekly_review_day"),
+    /** Language the mentor answers in, register in Arabic, and how much of the spiritual dimension to bring in (null = ask). */
+    language: languageEnum("language").notNull().default("ar"),
+    register: registerEnum("register").notNull().default("msa"),
+    spiritualPref: spiritualPrefEnum("spiritual_pref"),
+    /** Agenda for the weekly review the mentor scheduled, encrypted. */
+    reviewAgendaEnc: text("review_agenda_enc"),
     consents: jsonb("consents").$type<Consents>(),
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -98,6 +114,13 @@ export const conversations = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     status: conversationStatusEnum("status").notNull().default("open"),
+    kind: sessionKindEnum("kind").notNull().default("regular"),
+    /** MENTOR prompt version the session ran on, for traceability. */
+    promptVersion: text("prompt_version"),
+    /** Language in effect for the session; a change mid-session is announced to the mentor. */
+    language: languageEnum("language").notNull().default("ar"),
+    phase: text("phase"),
+    objectiveEnc: text("objective_enc"),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     closedAt: timestamp("closed_at", { withTimezone: true }),
@@ -157,7 +180,12 @@ export const commitments = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     cardId: uuid("card_id").references(() => sessionCards.id, { onDelete: "set null" }),
+    conversationId: uuid("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
     textEnc: text("text_enc").notNull(),
+    dueText: text("due_text"),
+    state: proposalStateEnum("state").notNull().default("active"),
+    /** When the mentee's confirm/decline was passed back to the mentor. */
+    decisionReportedAt: timestamp("decision_reported_at", { withTimezone: true }),
     doneAt: timestamp("done_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -173,7 +201,13 @@ export const reminders = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     commitmentId: uuid("commitment_id").references(() => commitments.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
+    /** Reminders proposed together (e.g. three times a day) share a group id and are confirmed together. */
+    groupId: uuid("group_id"),
     kind: reminderKindEnum("kind").notNull(),
+    channel: reminderChannelEnum("channel").notNull().default("push"),
+    state: proposalStateEnum("state").notNull().default("active"),
+    decisionReportedAt: timestamp("decision_reported_at", { withTimezone: true }),
     labelEnc: text("label_enc").notNull(),
     /** Local wall-clock time "HH:MM" in `timezone`. */
     timeOfDay: text("time_of_day").notNull(),
@@ -219,6 +253,47 @@ export const reviews = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("reviews_user_kind_date_idx").on(t.userId, t.kind, t.localDate)],
+);
+
+/** Practices to add week by week (gradual growth), proposed by the mentor. */
+export const practiceBacklog = pgTable(
+  "practice_backlog",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
+    textEnc: text("text_enc").notNull(),
+    position: integer("position").notNull().default(0),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("practice_backlog_user_idx").on(t.userId, t.position)],
+);
+
+/**
+ * Automatic quality signals on mentor turns (more than one question,
+ * a quote not in the verified list, speaking as Dr. Hassan, a safety hit).
+ * `detail` never holds the mentee's words.
+ */
+export const qualityFlags = pgTable(
+  "quality_flags",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
+    kind: qualityFlagKindEnum("kind").notNull(),
+    detail: text("detail"),
+    promptVersion: text("prompt_version"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("quality_flags_created_idx").on(t.createdAt), index("quality_flags_kind_idx").on(t.kind)],
 );
 
 /** Sayings are public content: only `approved` rows ever reach the mentor or the app. */
@@ -301,3 +376,4 @@ export type Conversation = typeof conversations.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
 export type Reminder = typeof reminders.$inferSelect;
 export type Saying = typeof sayings.$inferSelect;
+export type QualityFlag = typeof qualityFlags.$inferSelect;

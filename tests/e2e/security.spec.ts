@@ -38,6 +38,6 @@ test.describe("HTTP security", () => {
   test("a used or unknown sign-in token is rejected", async ({ page }) => {
     await page.goto("/auth/verify?token=not-a-real-token");
     await page.getByRole("button", { name: "دخول" }).click();
-    await expect(page.getByRole("heading", { name: "الرابط مش صالح" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "الرابط غير صالح" })).toBeVisible();
   });
 });

@@ -24,7 +24,7 @@ describe("reports", () => {
     await createReport(user.id, { messageId: assistant!.id, reason: "tone", note: "حاسس الرد ناشف" });
     const [r] = await listReports();
     expect(r).toMatchObject({ reason: "tone", note: "حاسس الرد ناشف" });
-    expect(JSON.stringify(r)).toContain("سمعتك");
+    expect(JSON.stringify(r)).toContain("أسمعك");
   });
 
   it("does not let a student report someone else's message", async () => {
@@ -44,7 +44,7 @@ describe("export and delete", () => {
     const data = (await exportAccount(user)) as { sessionCards: unknown[]; conversations: unknown[]; reminders: unknown[] };
     expect(data.sessionCards).toHaveLength(1);
     expect(data.reminders).toHaveLength(1);
-    expect(JSON.stringify(data)).toContain("سمعتك");
+    expect(JSON.stringify(data)).toContain("أسمعك");
 
     await deleteAccount(user.id);
     for (const table of [s.users, s.conversations, s.messages, s.sessionCards, s.commitments, s.reminders, s.authSessions]) {

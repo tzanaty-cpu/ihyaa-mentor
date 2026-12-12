@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { sourceBooks } from "@content/books";
 import { requireReviewer } from "@/server/auth/session";
-import { listAllSayings, listReports } from "@/server/services/reports";
+import { listAllSayings, listQualityFlags, listReports } from "@/server/services/reports";
 import { PageHeader } from "@/components/page-header";
 import { Notice, QuranCard, SayingCard, SupportCard } from "@/components/content-cards";
 import { ReportActions, SayingForm, SayingStatusButtons } from "./console-forms";
@@ -10,9 +10,9 @@ import { ReportActions, SayingForm, SayingStatusButtons } from "./console-forms"
 export const metadata: Metadata = { title: "لوحة المراجعة" };
 
 const REASON: Record<string, string> = {
-  wrong_quote: "قول أو آية غلط",
+  wrong_quote: "قول أو آية غير صحيحة",
   religious_error: "خطأ ديني",
-  harmful: "مؤذي أو خطر",
+  harmful: "مؤذٍ أو خطِر",
   tone: "الأسلوب",
   other: "أخرى",
 };
@@ -21,10 +21,11 @@ const fmt = new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "
 
 export default async function ConsolePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await requireReviewer();
-  const tab = (await searchParams).tab === "sayings" ? "sayings" : "reports";
+  const requested = (await searchParams).tab;
+  const tab = requested === "sayings" || requested === "quality" ? requested : "reports";
   return (
     <div className="space-y-5">
-      <PageHeader title="لوحة المراجعة" lead="البلاغات على الردود، وقائمة أقوال الدكتور حسن المعتمدة." />
+      <PageHeader title="لوحة المراجعة" lead="البلاغات على الردود، وأقوال الدكتور حسن المعتمدة، وفحوص الجودة الآلية." />
       <nav className="flex gap-2" aria-label="أقسام اللوحة">
         <Link href="/console" aria-current={tab === "reports" ? "page" : undefined} className={tab === "reports" ? "btn-primary" : "btn-secondary"}>
           البلاغات
@@ -32,15 +33,18 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
         <Link href="/console?tab=sayings" aria-current={tab === "sayings" ? "page" : undefined} className={tab === "sayings" ? "btn-primary" : "btn-secondary"}>
           الأقوال
         </Link>
+        <Link href="/console?tab=quality" aria-current={tab === "quality" ? "page" : undefined} className={tab === "quality" ? "btn-primary" : "btn-secondary"}>
+          الجودة
+        </Link>
       </nav>
-      {tab === "reports" ? <Reports /> : <Sayings />}
+      {tab === "reports" ? <Reports /> : tab === "sayings" ? <Sayings /> : <Quality />}
     </div>
   );
 }
 
 async function Reports() {
   const reports = await listReports("open");
-  if (reports.length === 0) return <p className="text-muted">مفيش بلاغات مفتوحة.</p>;
+  if (reports.length === 0) return <p className="text-muted">لا توجد بلاغات مفتوحة.</p>;
   return (
     <ul className="space-y-4">
       {reports.map((r) => (
@@ -65,7 +69,7 @@ async function Reports() {
                 <Notice key={i} code={p.code} />
               ) : (
                 <p key={i} className="text-sm text-muted">
-                  [بطاقة جلسة]
+                  [خلاصة جلسة]
                 </p>
               ),
             )}
@@ -109,6 +113,55 @@ async function Sayings() {
               {s.tags.length > 0 && ` · ${s.tags.join("، ")}`}
             </p>
             <SayingStatusButtons id={s.id} status={s.status} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const FLAG: Record<string, string> = {
+  multi_question: "أكثر من سؤال في رد واحد",
+  unverified_quote: "اقتباس غير موجود في القائمة الموثّقة",
+  impersonation: "تحدّث كأنه الدكتور حسن",
+  safety_hit: "فحص السلامة",
+};
+
+async function Quality() {
+  const { recent, byVersion } = await listQualityFlags();
+  if (recent.length === 0) return <p className="text-muted">لا توجد ملاحظات جودة بعد.</p>;
+  return (
+    <div className="space-y-5">
+      <section className="card overflow-x-auto p-0">
+        <table className="w-full text-sm">
+          <caption className="px-5 pt-4 text-start font-semibold">حسب نسخة التعليمات</caption>
+          <thead className="text-muted">
+            <tr>
+              <th className="px-5 py-2 text-start font-medium">النسخة</th>
+              <th className="px-5 py-2 text-start font-medium">النوع</th>
+              <th className="px-5 py-2 text-start font-medium">العدد</th>
+            </tr>
+          </thead>
+          <tbody>
+            {byVersion.map((r) => (
+              <tr key={`${r.promptVersion}-${r.kind}`} className="border-t border-line">
+                <td dir="ltr" className="px-5 py-2 text-start font-mono text-xs">
+                  {r.promptVersion ?? "—"}
+                </td>
+                <td className="px-5 py-2">{FLAG[r.kind] ?? r.kind}</td>
+                <td className="px-5 py-2 tabular-nums">{r.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <ul className="space-y-2">
+        {recent.map((f) => (
+          <li key={f.id} className="card py-3">
+            <p className="text-sm text-muted">
+              {FLAG[f.kind] ?? f.kind} · {fmt.format(f.createdAt)}
+            </p>
+            <p className="mt-1 font-reading">{f.detail}</p>
           </li>
         ))}
       </ul>

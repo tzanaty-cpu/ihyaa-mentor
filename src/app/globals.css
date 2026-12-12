@@ -11,6 +11,7 @@
   --color-accent-soft: #e3efed;
   --color-gold: #b08d57;
   --color-gold-soft: #f6efe2;
+  --color-gold-strong: #74572b;
   --color-danger: #9b2c2c;
   --color-danger-soft: #fbecec;
 
@@ -66,7 +67,10 @@
   @apply mb-1.5 block text-sm font-medium text-ink;
 }
 @utility eyebrow {
-  @apply text-xs font-semibold tracking-wide text-gold;
+  @apply text-xs font-semibold tracking-wide text-gold-strong;
+}
+@utility chip {
+  @apply inline-flex items-center rounded-full border border-line bg-surface/95 px-3.5 py-1.5 text-ink backdrop-blur transition-colors hover:border-accent/40 hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 @media (prefers-reduced-motion: reduce) {

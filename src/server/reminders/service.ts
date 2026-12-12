@@ -1,9 +1,11 @@
 import "server-only";
-import { and, asc, eq, lte } from "drizzle-orm";
+import { and, asc, eq, lte, ne } from "drizzle-orm";
 import { z } from "zod";
 import { ALL_DAYS, DEFAULT_TIMEZONE, nextOccurrence, TIME_OF_DAY_RE } from "@/lib/time";
 import { db } from "@/server/db/client";
-import { commitments, reminders } from "@/server/db/schema";
+import { commitments, reminders, users } from "@/server/db/schema";
+import { env } from "@/server/env";
+import { sendMail } from "@/server/mail";
 import { aad, decrypt, encrypt } from "@/server/security/crypto";
 import { logger } from "@/server/logger";
 import { sendToUser, type Sender } from "./push";
@@ -16,6 +18,7 @@ export const reminderInputSchema = z.object({
   timeOfDay: z.string().regex(TIME_OF_DAY_RE),
   daysOfWeek: z.array(z.number().int().min(0).max(6)).min(1).max(7),
   commitmentId: z.uuid().optional(),
+  channel: z.enum(["push", "email"]).default("push"),
 });
 
 export type ReminderInput = z.infer<typeof reminderInputSchema>;
@@ -26,6 +29,7 @@ export type ReminderView = {
   label: string;
   timeOfDay: string;
   daysOfWeek: number[];
+  channel: "push" | "email";
   enabled: boolean;
   nextRunAt: string;
 };
@@ -35,7 +39,7 @@ export class ReminderLimitError extends Error {}
 export async function createReminder(userId: string, timezone: string, raw: unknown, now = new Date()): Promise<string> {
   const input = reminderInputSchema.parse(raw);
   const tz = timezone || DEFAULT_TIMEZONE;
-  const existing = await db().$count(reminders, eq(reminders.userId, userId));
+  const existing = await db().$count(reminders, and(eq(reminders.userId, userId), ne(reminders.state, "declined")));
   if (existing >= MAX_REMINDERS_PER_USER) throw new ReminderLimitError();
   if (input.commitmentId) {
     const [c] = await db()
@@ -54,6 +58,7 @@ export async function createReminder(userId: string, timezone: string, raw: unkn
       labelEnc: encrypt(input.label, aad.reminder(userId)),
       timeOfDay: input.timeOfDay,
       daysOfWeek: days,
+      channel: input.channel,
       timezone: tz,
       nextRunAt: nextOccurrence(now, input.timeOfDay, days, tz),
     })
@@ -62,16 +67,40 @@ export async function createReminder(userId: string, timezone: string, raw: unkn
 }
 
 export async function listReminders(userId: string): Promise<ReminderView[]> {
-  const rows = await db().select().from(reminders).where(eq(reminders.userId, userId)).orderBy(asc(reminders.timeOfDay));
+  const rows = await db()
+    .select()
+    .from(reminders)
+    .where(and(eq(reminders.userId, userId), eq(reminders.state, "active")))
+    .orderBy(asc(reminders.timeOfDay));
   return rows.map((r) => ({
     id: r.id,
     kind: r.kind,
     label: decrypt(r.labelEnc, aad.reminder(userId)),
     timeOfDay: r.timeOfDay,
     daysOfWeek: r.daysOfWeek,
+    channel: r.channel,
     enabled: r.enabled,
     nextRunAt: r.nextRunAt.toISOString(),
   }));
+}
+
+export async function getReminder(userId: string, id: string): Promise<(ReminderView & { timezone: string }) | null> {
+  const [r] = await db()
+    .select()
+    .from(reminders)
+    .where(and(eq(reminders.id, id), eq(reminders.userId, userId), eq(reminders.state, "active")));
+  if (!r) return null;
+  return {
+    id: r.id,
+    kind: r.kind,
+    label: decrypt(r.labelEnc, aad.reminder(userId)),
+    timeOfDay: r.timeOfDay,
+    daysOfWeek: r.daysOfWeek,
+    channel: r.channel,
+    enabled: r.enabled,
+    nextRunAt: r.nextRunAt.toISOString(),
+    timezone: r.timezone,
+  };
 }
 
 export async function setReminderEnabled(userId: string, id: string, enabled: boolean, now = new Date()): Promise<void> {
@@ -90,7 +119,7 @@ export async function deleteReminder(userId: string, id: string): Promise<void> 
 const KIND_URL: Record<ReminderInput["kind"], string> = {
   commitment: "/home",
   evening_review: "/review/evening",
-  weekly_review: "/review/weekly",
+  weekly_review: "/home",
   saying: "/home",
 };
 
@@ -105,7 +134,7 @@ export async function sendDueReminders(now = new Date(), sender?: Sender, batch 
   const due = await db()
     .select()
     .from(reminders)
-    .where(and(eq(reminders.enabled, true), lte(reminders.nextRunAt, now)))
+    .where(and(eq(reminders.enabled, true), eq(reminders.state, "active"), lte(reminders.nextRunAt, now)))
     .orderBy(asc(reminders.nextRunAt))
     .limit(batch);
 
@@ -125,13 +154,28 @@ export async function sendDueReminders(now = new Date(), sender?: Sender, batch 
     }
     try {
       const label = decrypt(r.labelEnc, aad.reminder(r.userId));
-      await sendToUser(r.userId, { title: "تذكير", body: label, url: KIND_URL[r.kind], tag: `reminder-${r.id}` }, sender);
+      if (r.channel === "email") await emailReminder(r.userId, label, KIND_URL[r.kind]);
+      else await sendToUser(r.userId, { title: "تذكير", body: label, url: KIND_URL[r.kind], tag: `reminder-${r.id}` }, sender);
       sent++;
     } catch (err) {
       logger.error({ event: "reminder.send_failed", reminderId: r.id, err: (err as Error).name }, "reminder failed");
     }
   }
   return { sent, skipped };
+}
+
+async function emailReminder(userId: string, label: string, path: string): Promise<void> {
+  const [u] = await db().select({ email: users.email }).from(users).where(eq(users.id, userId));
+  if (!u) return;
+  const e = env();
+  const link = `${e.APP_URL}${path}`;
+  const safe = label.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  await sendMail({
+    to: u.email,
+    subject: `تذكير: ${label.slice(0, 60)}`,
+    text: `${label}\n\n${link}\n\nيمكنك تعديل التذكيرات أو إيقافها من صفحة التذكيرات في ${e.APP_NAME}.`,
+    html: `<div dir="rtl" lang="ar" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8"><p style="font-size:17px">${safe}</p><p><a href="${link}">افتح ${e.APP_NAME}</a></p><p style="color:#5f6b6a;font-size:13px">يمكنك تعديل التذكيرات أو إيقافها من صفحة التذكيرات.</p></div>`,
+  });
 }
 
 export { ALL_DAYS };

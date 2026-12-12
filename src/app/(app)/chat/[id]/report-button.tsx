@@ -5,11 +5,11 @@ import { reportAction } from "@/app/actions/chat";
 import { FlagIcon } from "@/components/icons";
 
 const REASONS = [
-  ["wrong_quote", "قول أو آية غلط"],
+  ["wrong_quote", "قول أو آية غير صحيحة"],
   ["religious_error", "خطأ ديني"],
-  ["harmful", "كلام مؤذي أو خطر"],
-  ["tone", "الأسلوب مش مناسب"],
-  ["other", "حاجة تانية"],
+  ["harmful", "كلام مؤذٍ أو خطِر"],
+  ["tone", "الأسلوب غير مناسب"],
+  ["other", "أمر آخر"],
 ] as const;
 
 export function ReportButton({ messageId }: { messageId: string }) {
@@ -19,7 +19,7 @@ export function ReportButton({ messageId }: { messageId: string }) {
   const [note, setNote] = useState("");
   const [pending, start] = useTransition();
 
-  if (done) return <p className="text-xs text-muted">شكرًا، البلاغ وصل للمراجع.</p>;
+  if (done) return <p className="text-xs text-muted">شكرًا، وصل البلاغ إلى المراجع.</p>;
 
   if (!open) {
     return (
@@ -41,7 +41,7 @@ export function ReportButton({ messageId }: { messageId: string }) {
       }}
     >
       <fieldset>
-        <legend className="mb-2 font-semibold">إيه المشكلة؟</legend>
+        <legend className="mb-2 font-semibold">ما المشكلة؟</legend>
         <div className="space-y-1.5">
           {REASONS.map(([value, label]) => (
             <label key={value} className="flex items-center gap-2">
@@ -52,7 +52,7 @@ export function ReportButton({ messageId }: { messageId: string }) {
         </div>
       </fieldset>
       <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={2} placeholder="ملاحظة (اختياري)" className="input" />
-      <p className="text-xs text-muted">المراجع هيشوف الرد ده وملاحظتك بس، من غير اسمك.</p>
+      <p className="text-xs text-muted">يرى المراجع هذا الرد وملاحظتك فقط، دون اسمك.</p>
       <div className="flex gap-2">
         <button type="submit" className="btn-primary px-4 py-1.5" disabled={pending}>
           إرسال البلاغ

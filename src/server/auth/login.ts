@@ -48,8 +48,8 @@ export async function requestLoginLink(rawEmail: string, ctx: { ipHash: string; 
   await sendMail({
     to: email,
     subject: `رابط الدخول إلى ${e.APP_NAME}`,
-    text: `السلام عليكم،\n\nلدخول ${e.APP_NAME} افتح الرابط ده خلال ${LOGIN_TOKEN_TTL_MINUTES} دقيقة:\n${link}\n\nلو مش انت اللي طلبت الرابط، تجاهل الرسالة دي.`,
-    html: `<div dir="rtl" style="font-family:sans-serif;line-height:1.8"><p>السلام عليكم،</p><p>لدخول ${escapeHtml(e.APP_NAME)} اضغط الزر خلال ${LOGIN_TOKEN_TTL_MINUTES} دقيقة:</p><p><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;background:#1f5f5b;color:#fff;border-radius:8px;text-decoration:none">الدخول</a></p><p style="color:#666">لو مش انت اللي طلبت الرابط، تجاهل الرسالة دي.</p></div>`,
+    text: `السلام عليكم،\n\nلدخول ${e.APP_NAME} افتح هذا الرابط خلال ${LOGIN_TOKEN_TTL_MINUTES} دقيقة:\n${link}\n\nإن لم تطلب هذا الرابط فتجاهل الرسالة.`,
+    html: `<div dir="rtl" style="font-family:sans-serif;line-height:1.8"><p>السلام عليكم،</p><p>لدخول ${escapeHtml(e.APP_NAME)} اضغط الزر خلال ${LOGIN_TOKEN_TTL_MINUTES} دقيقة:</p><p><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;background:#1f5f5b;color:#fff;border-radius:8px;text-decoration:none">الدخول</a></p><p style="color:#666">إن لم تطلب هذا الرابط فتجاهل الرسالة.</p></div>`,
   });
   logger.info({ event: "auth.link_sent" }, "login link sent");
   return { ok: true };

@@ -14,8 +14,8 @@ export async function requestLoginAction(_prev: LoginState, form: FormData): Pro
   const result = await requestLoginLink(email, { ipHash: await clientIpHash(), country: await clientCountry() });
   if (!result.ok) {
     const message = {
-      invalid_email: "الإيميل ده شكله مش صحيح.",
-      rate_limited: "طلبات كتير في وقت قصير. جرّب تاني بعد ساعة.",
+      invalid_email: "عنوان البريد الإلكتروني غير صحيح.",
+      rate_limited: "طلبات كثيرة في وقت قصير. حاول بعد ساعة.",
       region: "النسخة الحالية متاحة لطلاب الدكتور حسن في مصر فقط.",
     }[result.reason];
     return { status: "error", message };

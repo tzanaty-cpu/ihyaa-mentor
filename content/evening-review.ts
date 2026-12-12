@@ -10,15 +10,15 @@ export type ReviewQuestion = { id: string; prompt: string; hint?: string };
 export const REVIEW_CONTENT_STATUS = "draft-pending-reviewer" as const;
 
 export const eveningQuestions: ReviewQuestion[] = [
-  { id: "grateful", prompt: "إيه النعمة اللي تحب تشكر ربنا عليها النهارده؟" },
-  { id: "kept", prompt: "إيه اللي التزمت بيه النهارده من نواياك؟", hint: "ولو حاجة صغيرة" },
-  { id: "slipped", prompt: "فين كان التقصير، من غير ما تقسى على نفسك؟" },
-  { id: "tomorrow", prompt: "نية واحدة لبكرة؟" },
+  { id: "grateful", prompt: "ما النعمة التي تحب أن تشكر الله عليها اليوم؟" },
+  { id: "kept", prompt: "بماذا التزمتَ اليوم من نواياك؟", hint: "ولو شيئًا صغيرًا" },
+  { id: "slipped", prompt: "أين كان التقصير، دون أن تقسو على نفسك؟" },
+  { id: "tomorrow", prompt: "نية واحدة للغد؟" },
 ];
 
 export const weeklyQuestions: ReviewQuestion[] = [
-  { id: "week_light", prompt: "إيه أكتر لحظة حسيت فيها بقرب الأسبوع ده؟" },
-  { id: "week_pattern", prompt: "إيه العادة اللي لاحظت إنها بتشدك لورا؟" },
-  { id: "week_commitments", prompt: "التزاماتك من الجلسات: إيه اللي ثبت وإيه اللي محتاج يتعدل؟" },
-  { id: "week_next", prompt: "خطوة واحدة للأسبوع الجاي؟" },
+  { id: "week_light", prompt: "ما اللحظة التي شعرتَ فيها بالقرب أكثر هذا الأسبوع؟" },
+  { id: "week_pattern", prompt: "ما العادة التي لاحظتَ أنها تشدّك إلى الوراء؟" },
+  { id: "week_commitments", prompt: "التزاماتك من الجلسات: ما الذي ثبت، وما الذي يحتاج إلى تعديل؟" },
+  { id: "week_next", prompt: "خطوة واحدة للأسبوع القادم؟" },
 ];
