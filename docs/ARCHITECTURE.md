@@ -18,11 +18,14 @@ src/
     auth/                magic links, database sessions
     mentor/              prompt, tools, model adapter, engine, session close
     content/             Quran text, approved sayings, Arabic normalisation
+    library/             book passages: search terms, retrieval, query expansion
     reminders/           schedule, web push, cron sender
     services/            cards, commitments, reviews, account, reports
   lib/                   types and pure helpers shared with the client
   components/            UI
-content/                 everything a non-engineer edits: mentor skill (MENTOR.md, references, APP.md, VERSION), safety contacts, questions, disclosures
+content/                 everything a non-engineer edits: mentor skill (MENTOR.md, references, APP.md, VERSION), library manifest (page offsets, exclusions), safety contacts, questions, disclosures
+private/                 git-ignored: book scans, OCR text, import report (never committed)
+scripts/library/         OCR (Python + Tesseract), import, command-line search
 docs/spec/               the product spec the app was built against
 drizzle/                 SQL migrations
 tests/                   unit, integration (PGlite), e2e (Playwright)
@@ -41,16 +44,36 @@ evals/                   52 hard questions, 8 spec scenarios (simulated mentee),
    preferences, last closing card, open commitments with due dates, practice backlog,
    review agenda, today in the student's time zone. Later turns carry `<app_note>`s:
    session start, the student's control, decisions on proposals, language change.
-4. System prompt = `MENTOR.md` + the four references + `APP.md` (src/server/mentor/prompt.ts),
-   cached 1 h; its version (VERSION + sha256 prefix) is stored on the conversation.
+4. Library: a small model turns the message into search words in the books' vocabulary
+   (run alongside the safety check; skipped with the mock). Postgres full-text search, scored
+   by term rarity, picks up to three passages not yet given in this session; they go into the
+   turn as a `<library>` block with book, chapter and page. Not on openings, controls or safety turns.
+5. System prompt = `MENTOR.md` + the four references + `APP.md` (src/server/mentor/prompt.ts),
+   cached 1 h, then the reviewer-approved sayings not in `sayings.md` (second cached block);
+   the version (VERSION + sha256 prefix) is stored on the conversation.
    Claude streams (adaptive thinking, server-side refusal fallback) as NDJSON.
-5. Tools, validated with zod: `update_session_state`, `record_commitment`,
+6. Tools, validated with zod: `update_session_state`, `record_commitment`,
    `schedule_reminder`, `add_practice_backlog`, `schedule_review` (saved as *proposed*,
    shown as confirm chips), `refer_to_support`, `close_session` (seven-part card). Up to 6 rounds.
-6. Quality checks on each mentor text (src/server/mentor/quality.ts) write `quality_flags`.
-7. Each assistant message and its tool results are stored in one transaction, encrypted.
+7. Quality checks on each mentor text (src/server/mentor/quality.ts) write `quality_flags`,
+   including `library_verbatim` (12+ consecutive words copied from a passage).
+8. Each assistant message and its tool results are stored in one transaction, encrypted.
 
 The model is behind a `MentorModel` interface; `mock-model.ts` drives tests and local dev.
+
+## The library
+
+OCR (`scripts/library/ocr-books.py`): each page at 300 dpi, edges cropped, read by two
+Tesseract Arabic models (tessdata_best and the system's fast model); the higher-confidence
+reading is kept. Import (`scripts/library/import-library.ts`, `src/lib/library-text.ts`):
+scanner noise and running headers removed, chapters taken from running headers and headings,
+passages of about 170 words that never cross a page or chapter, printed page = PDF page +
+offset. Pages and terms listed in `content/library/books.ts` are not imported at all.
+
+Book text lives in `library_passages` (plain text, so it can be searched; it is not personal
+data). It reaches the model inside a turn and reviewers in the console, and nothing else:
+not the student's view, stream, export or any API response. Passages given to the model are
+stored inside that turn's encrypted message, like the rest of the conversation.
 
 ## Data protection
 

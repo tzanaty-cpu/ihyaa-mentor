@@ -1,7 +1,14 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { createSayingAction, resolveReportAction, setSayingStatusAction, type SayingFormState } from "@/app/actions/console";
+import {
+  createSayingAction,
+  proposeSayingAction,
+  resolveReportAction,
+  setSayingStatusAction,
+  type ProposeState,
+  type SayingFormState,
+} from "@/app/actions/console";
 
 export function SayingForm({ books }: { books: string[] }) {
   const [state, action, pending] = useActionState<SayingFormState, FormData>(createSayingAction, { ok: false });
@@ -68,5 +75,38 @@ export function ReportActions({ id }: { id: string }) {
         </button>
       </div>
     </div>
+  );
+}
+
+/** Turn a library passage into a draft saying: trim the text to the saying, fix OCR slips, add tags. */
+export function ProposeSayingForm({ passageId, text }: { passageId: string; text: string }) {
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState<ProposeState, FormData>(proposeSayingAction, { ok: false });
+  if (state.ok) return <p className="text-sm text-accent">{state.message}</p>;
+  if (!open) {
+    return (
+      <button type="button" className="btn-secondary px-4 py-1.5 text-sm" onClick={() => setOpen(true)}>
+        اقترحه قولًا
+      </button>
+    );
+  }
+  return (
+    <form action={action} className="space-y-2 border-t border-line pt-3">
+      <input type="hidden" name="passageId" value={passageId} />
+      <p className="text-sm text-muted">
+        احذف ما ليس من القول، وصحّح أخطاء القراءة الآلية بالمقارنة مع الكتاب. يُضاف مسودةً بالكتاب والصفحة.
+      </p>
+      <textarea name="text" rows={4} required minLength={5} maxLength={1200} className="input font-reading" defaultValue={text} />
+      <input name="tags" className="input" placeholder="كلمات مفتاحية مفصولة بفواصل" />
+      {state.message && <p className="text-sm text-danger">{state.message}</p>}
+      <div className="flex gap-2">
+        <button className="btn-primary px-4 py-1.5 text-sm" disabled={pending}>
+          إضافة كمسودة
+        </button>
+        <button type="button" className="btn-ghost px-4 py-1.5 text-sm" onClick={() => setOpen(false)}>
+          إلغاء
+        </button>
+      </div>
+    </form>
   );
 }

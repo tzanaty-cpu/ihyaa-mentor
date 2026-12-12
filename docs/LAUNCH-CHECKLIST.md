@@ -9,7 +9,12 @@ real students from using it.
       approves sayings and handles reports.
 - [ ] **Approved sayings**: run `npm run sayings:import`, then the reviewer approves each draft
       in the console. Never run `db:seed` (dev placeholders) against a real database.
-- [ ] **Rights agreement** with the association for using Dr. Hassan's texts.
+- [ ] **Rights agreement** with the association for using Dr. Hassan's texts, **including the full
+      text of the five books in the library**. Until then the book text stays private to the
+      server (as built) and the library should not be imported into a production database
+      used by students without Tamer's go-ahead.
+- [ ] **Library review**: read `private/books/import-report.md`; confirm the pages and terms left
+      out (alternative medicine, energy healing) in `content/library/books.ts`, and the page offsets.
 - [ ] **Review questions** in `content/evening-review.ts` approved by the reviewer.
 - [ ] Run `EVAL_CONFIRM=yes npm run eval` and `EVAL_CONFIRM=yes npm run eval:spec`; the reviewer
       signs off on every transcript. Then watch the console's الجودة tab during the pilot.

@@ -22,6 +22,9 @@
     "eval": "vitest run --config evals/vitest.config.ts",
     "check": "npm run lint && npm run typecheck && npm test",
     "sayings:import": "tsx scripts/import-sayings.ts",
+    "library:ocr": "python3 -I scripts/library/ocr-books.py",
+    "library:import": "tsx scripts/library/import-library.ts",
+    "library:search": "tsx --conditions react-server scripts/library/search-library.ts",
     "eval:spec": "vitest run --config evals/vitest.config.ts evals/scenarios.eval.ts"
   },
   "dependencies": {

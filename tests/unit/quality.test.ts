@@ -46,3 +46,19 @@ describe("checkTurn", () => {
     expect(checkTurn("كتب: «كن ابن وقتك». ما واجب وقتك الآن؟", corpus)).toEqual([]);
   });
 });
+
+import { longestSharedRun } from "@/server/mentor/quality";
+
+describe("library verbatim check", () => {
+  const passage = "والصبر على البلاء مفتاح الفرج فمن صبر على ما أصابه ورضي بقضاء ربه فتح الله له أبواب الرحمة وجعل له من كل ضيق مخرجا";
+  it("measures long copied runs, ignoring diacritics and punctuation", () => {
+    expect(longestSharedRun(`يقول: ${passage}`, [passage])).toBeGreaterThanOrEqual(12);
+    expect(
+      longestSharedRun("والصَّبر على البلاء مفتاحُ الفرج، فمن صبر على ما أصابه ورضي بقضاء ربه فتح الله له أبواب", [passage]),
+    ).toBeGreaterThanOrEqual(12);
+  });
+  it("allows a short echo or a paraphrase", () => {
+    expect(longestSharedRun("الصبر على البلاء مفتاح الفرج كما يعلّمنا. ما الذي يصعب عليك؟", [passage])).toBe(0);
+    expect(longestSharedRun(passage, [])).toBe(0);
+  });
+});

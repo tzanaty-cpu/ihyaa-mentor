@@ -171,7 +171,7 @@ test("a reviewer approves a saying and resolves reports; students cannot open th
   await page.goto("/console?tab=sayings");
   const text = `[اختبار ${unique()}] نص قول للتجربة`;
   await page.getByPlaceholder("نص القول").fill(text);
-  await page.locator('select[name="sourceBook"]').selectOption("وصيتي");
+  await page.locator('select[name="sourceBook"]').selectOption("وصيتي لإخوتي وبناتي وأسرتي");
   await page.getByRole("button", { name: "إضافة كمسودة" }).click();
   await expect(page.getByText("أُضيف مسودةً")).toBeVisible();
   const item = page.getByRole("listitem").filter({ hasText: text });

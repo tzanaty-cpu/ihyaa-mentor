@@ -40,7 +40,13 @@ export const sessionKindEnum = pgEnum("session_kind", ["intro", "regular", "week
 /** proposed: the mentor suggested it and the mentee has not answered; active: confirmed; declined: turned down. */
 export const proposalStateEnum = pgEnum("proposal_state", ["proposed", "active", "declined"]);
 export const reminderChannelEnum = pgEnum("reminder_channel", ["push", "email"]);
-export const qualityFlagKindEnum = pgEnum("quality_flag_kind", ["multi_question", "unverified_quote", "impersonation", "safety_hit"]);
+export const qualityFlagKindEnum = pgEnum("quality_flag_kind", [
+  "multi_question",
+  "unverified_quote",
+  "impersonation",
+  "safety_hit",
+  "library_verbatim",
+]);
 
 export type Consents = {
   /** Version of the onboarding disclosures the person accepted. */
@@ -309,9 +315,50 @@ export const sayings = pgTable(
     approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    /** The library passage a reviewer proposed this saying from, if any. */
+    passageId: uuid("passage_id").references(() => libraryPassages.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [index("sayings_status_idx").on(t.status)],
+);
+
+/*
+ * The library: OCR text of Dr. Hassan's books, split by chapter and page.
+ * Server-only. It reaches the model as a few retrieved passages per turn and
+ * reviewers in the console; never a student's screen, export or API response.
+ * Excluded material (alternative medicine, energy healing) is never imported.
+ */
+export const libraryBooks = pgTable("library_books", {
+  slug: text("slug").primaryKey(),
+  title: text("title").notNull(),
+  pdfSha256: text("pdf_sha256").notNull(),
+  pages: integer("pages").notNull(),
+  /** printed page = PDF page + offset, when the import could detect it. */
+  pageOffset: integer("page_offset"),
+  importedAt: timestamp("imported_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const libraryPassages = pgTable(
+  "library_passages",
+  {
+    id: id(),
+    bookSlug: text("book_slug")
+      .notNull()
+      .references(() => libraryBooks.slug, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    chapter: text("chapter"),
+    pdfPage: integer("pdf_page").notNull(),
+    printedPage: integer("printed_page"),
+    text: text("text").notNull(),
+    /** Normalised tokens (see src/server/content/arabic.ts) for full-text search. */
+    searchText: text("search_text").notNull(),
+    ocrConfidence: smallint("ocr_confidence"),
+    retrievals: integer("retrievals").notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex("library_passages_book_seq_idx").on(t.bookSlug, t.seq),
+    index("library_passages_search_idx").using("gin", sql`to_tsvector('simple', ${t.searchText})`),
+  ],
 );
 
 export const reports = pgTable(
@@ -377,3 +424,4 @@ export type MessageRow = typeof messages.$inferSelect;
 export type Reminder = typeof reminders.$inferSelect;
 export type Saying = typeof sayings.$inferSelect;
 export type QualityFlag = typeof qualityFlags.$inferSelect;
+export type LibraryPassage = typeof libraryPassages.$inferSelect;

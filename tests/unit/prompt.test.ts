@@ -53,3 +53,32 @@ describe("context block", () => {
     expect(text).toContain("review_agenda:\n- أذكار الصباح");
   });
 });
+
+import { approvedSayingsBlock, libraryBlock, passageTexts, refsIn } from "@/server/mentor/prompt";
+
+describe("library block", () => {
+  const block = libraryBlock([
+    {
+      ref: "anwar:12",
+      bookTitle: "أنوار الشريعة ومعارج الحقيقة",
+      bookNote: null,
+      chapter: 'الفصل "الأول"',
+      page: "ص 30",
+      text: "نص <b>المقطع</b>",
+    },
+  ]);
+  it("carries book, chapter and page on each passage, with markup neutralised", () => {
+    expect(block).toContain('<passage ref="anwar:12" book="أنوار الشريعة ومعارج الحقيقة" chapter="الفصل  الأول" page="ص 30">');
+    expect(block).not.toContain("<b>");
+  });
+  it("round-trips refs and texts for de-duplication and the verbatim check", () => {
+    expect(refsIn(block)).toEqual(["anwar:12"]);
+    expect(passageTexts(block)).toEqual(["نص  b المقطع /b "]);
+  });
+  it("lists approved sayings with their source", () => {
+    expect(approvedSayingsBlock([])).toBeNull();
+    expect(approvedSayingsBlock([{ text: "كن ابن وقتك", sourceBook: "وصيتي", sourceDetail: "ص 3" }])).toContain(
+      "- «كن ابن وقتك» — وصيتي، ص 3",
+    );
+  });
+});

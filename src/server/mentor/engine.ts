@@ -29,9 +29,24 @@ import { logger } from "@/server/logger";
 import { aad, decrypt, decryptJson, encryptJson } from "@/server/security/crypto";
 import { executeTool } from "./execute-tools";
 import { mentorModel } from "./model";
-import { appNote, contextBlock, promptVersion, sayingsText, systemBlocks, type ConversationContext } from "./prompt";
+import {
+  appNote,
+  approvedSayingsBlock,
+  contextBlock,
+  libraryBlock,
+  passageTexts,
+  promptVersion,
+  refsIn,
+  sayingsText,
+  systemBlocks,
+  type ConversationContext,
+} from "./prompt";
+import { checkTurn, corpusOf, isVerifiedQuote, type Flag } from "./quality";
+import { libraryTerms } from "@/server/library/terms";
+import { noteRetrieval, searchPassages } from "@/server/library/search";
+import { expandQuery } from "@/server/library/query-expander";
+import { listApprovedSayings } from "@/server/content/sayings";
 import { takeDecisionNotes } from "./proposals";
-import { checkTurn, corpusOf, type Flag } from "./quality";
 import { checkSafety, type SafetyLabel } from "./safety-check";
 import { mentorTools } from "./tools";
 
@@ -227,6 +242,10 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
       await db().update(conversations).set({ language: user.language }).where(eq(conversations.id, conversationId));
     }
 
+    // Library search words, prepared alongside the safety check (both read only this message).
+    const libraryTurn = !input.start && !control;
+    const expansion = libraryTurn ? expandQuery(text, lastMentorText(history.messages), input.signal) : Promise.resolve([]);
+
     let safety: SafetyLabel = "none";
     if (!input.start && !control) {
       safety = await checkSafety(text, input.signal);
@@ -237,6 +256,16 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
       }
     }
     if (notes.length) userContent.push({ type: "text", text: appNote(notes.join("\n")) });
+
+    // Passages from his books for this message (not for openings, controls or a safety turn).
+    const earlier = history.messages
+      .filter((m) => m.role === "user")
+      .map(userText)
+      .join("\n");
+    if (!input.start && !control && safety === "none") {
+      const passages = await retrieve(text, await expansion, lastMentorText(history.messages), refsIn(earlier));
+      if (passages.length) userContent.push({ type: "text", text: libraryBlock(passages) });
+    }
     if (!input.start) userContent.push({ type: "text", text });
 
     const apiMessages: BetaMessageParam[] = [...history.messages, { role: "user", content: userContent }];
@@ -250,8 +279,14 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
       await flag(user.id, conversationId, null, conv?.promptVersion ?? null, [{ kind: "safety_hit", detail: safety }]);
     }
 
-    const system = await systemBlocks();
-    const corpus = corpusOf(await sayingsText());
+    // Quotable: sayings.md plus sayings the reviewer approved in the app.
+    const md = await sayingsText();
+    const mdLetters = corpusOf(md);
+    const approved = await listApprovedSayings();
+    const extraSayings = approved.filter((a) => !isVerifiedQuote(a.text, mdLetters));
+    const system = await systemBlocks(approvedSayingsBlock(extraSayings));
+    const corpus = corpusOf([md, ...approved.map((a) => a.text)].join("\n"));
+    const given = passageTexts([earlier, ...userContent.map((b) => (b.type === "text" ? b.text : ""))].join("\n"));
     const model = mentorModel();
     let lastAssistantId: string | null = null;
 
@@ -295,7 +330,7 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
       if (toolUses.length === 0) {
         lastAssistantId = await insertRow(user.id, conversationId, seq++, "assistant", message.content, { parts: viewParts(message.content, new Map()) }, model.id, message);
         apiMessages.push({ role: "assistant", content: message.content as BetaContentBlockParam[] });
-        await flag(user.id, conversationId, lastAssistantId, conv?.promptVersion ?? null, checkTurn(visibleText, corpus));
+        await flag(user.id, conversationId, lastAssistantId, conv?.promptVersion ?? null, checkTurn(visibleText, corpus, given));
         if (message.stop_reason === "max_tokens") emit({ type: "part", part: { type: "notice", code: "truncated" } });
         break;
       }
@@ -318,7 +353,7 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
         await insertRow(user.id, conversationId, seq++, "tool_results", results, null, null, undefined, tx);
         return id;
       });
-      await flag(user.id, conversationId, lastAssistantId, conv?.promptVersion ?? null, [...(visibleText ? checkTurn(visibleText, corpus) : []), ...toolFlags]);
+      await flag(user.id, conversationId, lastAssistantId, conv?.promptVersion ?? null, [...(visibleText ? checkTurn(visibleText, corpus, given) : []), ...toolFlags]);
       apiMessages.push({ role: "assistant", content: message.content as BetaContentBlockParam[] });
       apiMessages.push({ role: "user", content: results });
     }
@@ -333,6 +368,43 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
 
 // ---------------------------------------------------------------------------
 // Helpers
+
+function userText(m: BetaMessageParam): string {
+  if (typeof m.content === "string") return m.content;
+  return (m.content ?? []).map((b) => (b.type === "text" ? b.text : "")).join("\n");
+}
+
+function lastMentorText(messages: BetaMessageParam[]): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role !== "assistant" || !Array.isArray(m.content)) continue;
+    const t = m.content
+      .map((b) => (b.type === "text" ? b.text : ""))
+      .join(" ")
+      .trim();
+    if (t) return t;
+  }
+  return "";
+}
+
+/**
+ * Up to three passages for the mentee's message, searched with its words and
+ * the expander's keywords in the books' vocabulary. A short reply with no
+ * keywords ("yes", "go on") borrows terms from the mentor's last turn. The
+ * library is an aid: if search fails, the turn goes on without it.
+ */
+async function retrieve(text: string, keywords: string[], mentorText: string, seen: string[]) {
+  try {
+    const own = libraryTerms(text, 12);
+    const query = own.length >= 3 || keywords.length ? text : `${text} ${mentorText}`;
+    const passages = await searchPassages(query, { limit: 3, excludeRefs: seen, extra: keywords });
+    await noteRetrieval(passages.map((p) => p.id));
+    return passages;
+  } catch (err) {
+    logger.warn({ event: "library.search_failed", err: errorSummary(err) }, "library search failed");
+    return [];
+  }
+}
 
 function textOf(content: BetaContentBlock[]): string {
   return content

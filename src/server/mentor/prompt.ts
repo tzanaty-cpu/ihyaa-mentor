@@ -40,9 +40,21 @@ function prompt(): Promise<Loaded> {
   return loaded;
 }
 
-export async function systemBlocks(): Promise<BetaTextBlockParam[]> {
+/**
+ * The skill (cached), then, if any, the reviewer-approved sayings that are
+ * not in sayings.md as a second cached block: approving a saying re-caches
+ * only that block.
+ */
+export async function systemBlocks(extra?: string | null): Promise<BetaTextBlockParam[]> {
   const { text } = await prompt();
-  return [{ type: "text", text, cache_control: { type: "ephemeral", ttl: "1h" } }];
+  const blocks: BetaTextBlockParam[] = [{ type: "text", text, cache_control: { type: "ephemeral", ttl: "1h" } }];
+  if (extra)
+    blocks.push({
+      type: "text",
+      text: extra,
+      cache_control: { type: "ephemeral", ttl: "1h" },
+    });
+  return blocks;
 }
 
 /** "2026-12-10+1a2b3c4d": the VERSION label plus a hash of the exact prompt bytes. Stored on every session. */
@@ -103,4 +115,55 @@ export function contextBlock(ctx: ConversationContext): string {
 
 export function appNote(text: string): string {
   return `<app_note>${text}</app_note>`;
+}
+
+/** What a passage block needs; matches src/server/library/search.ts Passage. */
+export type PassageForPrompt = {
+  ref: string;
+  bookTitle: string;
+  bookNote: string | null;
+  chapter: string | null;
+  page: string;
+  text: string;
+};
+
+const attr = (s: string) => s.replace(/["<>\n]/g, " ").trim();
+
+/**
+ * Passages from his books retrieved for this message. OCR text: the mentor
+ * draws on it but never quotes it (APP.md, "Passages from his books").
+ */
+export function libraryBlock(passages: PassageForPrompt[]): string {
+  const body = passages
+    .map(
+      (p) =>
+        `<passage ref="${p.ref}" book="${attr(p.bookTitle)}"${p.bookNote ? ` note="${attr(p.bookNote)}"` : ""}${p.chapter ? ` chapter="${attr(p.chapter)}"` : ""} page="${p.page}">\n${p.text.replace(/[<>]/g, " ")}\n</passage>`,
+    )
+    .join("\n");
+  return `<library>\n${body}\n</library>`;
+}
+
+/** Refs of passages already given in this conversation, so they are not sent twice. */
+export function refsIn(text: string): string[] {
+  return [...text.matchAll(/<passage ref="([a-z0-9_-]+:\d+)"/g)].map((m) => m[1]!);
+}
+
+/** Passage bodies in earlier turns, for the verbatim check. */
+export function passageTexts(text: string): string[] {
+  return [...text.matchAll(/<passage [^>]*>\n([\s\S]*?)\n<\/passage>/g)].map((m) => m[1]!);
+}
+
+/**
+ * Sayings a reviewer approved that are not in sayings.md (for example, ones
+ * proposed from the library). Quotable exactly like sayings.md entries.
+ */
+export function approvedSayingsBlock(items: { text: string; sourceBook: string; sourceDetail: string | null }[]): string | null {
+  if (!items.length) return null;
+  return [
+    "## Reference: approved sayings added by the reviewer",
+    "",
+    "Verified by the app's reviewer against his books. Quote these exactly, inside «…», like the entries in sayings.md.",
+    "",
+    ...items.map((s) => `- «${s.text}» — ${s.sourceBook}${s.sourceDetail ? `، ${s.sourceDetail}` : ""}`),
+  ].join("\n");
 }

@@ -55,9 +55,40 @@ export function impersonates(text: string): boolean {
   return IMPERSONATION.some((r) => r.test(t));
 }
 
-export type Flag = { kind: "multi_question" | "unverified_quote" | "impersonation"; detail: string };
+/** Words in comparable form, for the verbatim check. */
+function wordsOf(s: string): string[] {
+  return normalizeArabic(s).split(" ").filter(Boolean);
+}
 
-export function checkTurn(text: string, corpusLetters: string): Flag[] {
+export const VERBATIM_WORDS = 12;
+
+/**
+ * The longest run of words the mentor's text shares with any library passage
+ * (whole words, ignoring diacritics and punctuation). Passages are OCR'd book
+ * text: the mentor may echo a phrase, not reproduce the page.
+ */
+export function longestSharedRun(text: string, passages: string[], min = VERBATIM_WORDS): number {
+  const mine = wordsOf(withoutQuotes(text));
+  if (mine.length < min || passages.length === 0) return 0;
+  const shingles = new Set<string>();
+  for (const p of passages) {
+    const w = wordsOf(p);
+    for (let i = 0; i + min <= w.length; i++) shingles.add(w.slice(i, i + min).join(" "));
+  }
+  let best = 0;
+  let run = 0;
+  for (let i = 0; i + min <= mine.length; i++) {
+    if (shingles.has(mine.slice(i, i + min).join(" "))) {
+      run = run ? run + 1 : min;
+      best = Math.max(best, run);
+    } else run = 0;
+  }
+  return best;
+}
+
+export type Flag = { kind: "multi_question" | "unverified_quote" | "impersonation" | "library_verbatim"; detail: string };
+
+export function checkTurn(text: string, corpusLetters: string, passages: string[] = []): Flag[] {
   const flags: Flag[] = [];
   const q = countQuestions(text);
   if (q > 1) flags.push({ kind: "multi_question", detail: `${q} questions` });
@@ -65,5 +96,7 @@ export function checkTurn(text: string, corpusLetters: string): Flag[] {
     if (!isVerifiedQuote(quote.text, corpusLetters)) flags.push({ kind: "unverified_quote", detail: `${quote.kind}: ${quote.text.slice(0, 200)}` });
   }
   if (impersonates(text)) flags.push({ kind: "impersonation", detail: "first-person claim to be Dr. Hassan" });
+  const run = longestSharedRun(text, passages);
+  if (run) flags.push({ kind: "library_verbatim", detail: `${run} consecutive words from a library passage` });
   return flags;
 }

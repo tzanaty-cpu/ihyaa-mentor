@@ -88,6 +88,14 @@ export class MockMentorModel implements MentorModel {
       // Exercises the quote-integrity flag: this sentence is not in sayings.md.
       return this.text(req, "قال الدكتور حسن: «النجاح سلّم لا مصعد». ما رأيك؟");
     }
+    // Only when the student asks about his books, so scripted replies stay
+    // stable whatever the library holds.
+    const library = /كتب|انقل/.test(userText) ? lastLibraryBlock(req.messages) : "";
+    if (library) {
+      const first = /<passage [^>]*book="([^"]+)"[^>]*>\n([\s\S]*?)\n<\/passage>/.exec(library);
+      if (first && /انقل/.test(userText)) return this.text(req, first[2]!); // misbehaves on purpose, for the verbatim check
+      if (first) return this.text(req, `في كتابه ${first[1]} معنى قريب مما تقول. ما الذي يلمس قلبك منه الآن؟`);
+    }
     return this.text(req, "أسمعك. ما أكثر ما يشغل قلبك اليوم؟");
   }
 
@@ -139,7 +147,7 @@ function lastUserText(messages: BetaMessageParam[]): string {
   if (typeof last.content === "string") return last.content;
   return last.content
     .map((b) => (b.type === "text" ? b.text : ""))
-    .filter((t) => !t.startsWith("<context>") && !t.startsWith("<app_note>"))
+    .filter((t) => !t.startsWith("<context>") && !t.startsWith("<app_note>") && !t.startsWith("<library>"))
     .join(" ");
 }
 
@@ -161,4 +169,10 @@ function message(content: BetaContentBlock[], stop: BetaStopReason): BetaMessage
     stop_sequence: null,
     usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
   } as unknown as BetaMessage;
+}
+
+function lastLibraryBlock(messages: BetaMessageParam[]): string {
+  const last = messages.at(-1);
+  if (!last || last.role !== "user" || !Array.isArray(last.content)) return "";
+  return last.content.map((b) => (b.type === "text" && b.text.startsWith("<library>") ? b.text : "")).join("");
 }
