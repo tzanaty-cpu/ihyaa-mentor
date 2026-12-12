@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  arabicWordShare,
   chapterInHeader,
   chunkBook,
   cleanLine,
@@ -208,5 +209,13 @@ describe("sections from the manifest", () => {
       [6, "العولمة.. أين نحن منها؟"],
     ]);
     expect(chunks.every((c) => !c.text.includes("العولمة") && !c.text.includes("لمحة"))).toBe(true);
+  });
+});
+
+describe("arabicWordShare", () => {
+  it("is high for prose and low for index pages and scan noise", () => {
+    expect(arabicWordShare("والصبر على البلاء مفتاح الفرج، فمن صبر نال.")).toBe(1);
+    expect(arabicWordShare("صلاة الرغائب 1 1 اا 111 00000 ز ز [ز")).toBeLessThan(0.6);
+    expect(arabicWordShare("")).toBe(0);
   });
 });

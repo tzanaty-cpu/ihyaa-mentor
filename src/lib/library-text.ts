@@ -379,6 +379,20 @@ export function pageLabel(
  * Why a passage is left out of the library, or null. `terms` must already be
  * normalised the same way as `normalized`.
  */
+/**
+ * Share of tokens that look like Arabic words (two or more Arabic letters).
+ * Index pages, tables and badly scanned pages score low.
+ */
+export function arabicWordShare(text: string): number {
+  const tokens = text.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return 0;
+  const words = tokens.filter((t) => /^[\p{P}\p{S}]*[\u0621-\u064A\u064B-\u0652\u0670]{2,}[\p{P}\p{S}]*$/u.test(t));
+  return words.length / tokens.length;
+}
+
+/** Passages below this share of real words are left out as OCR noise. */
+export const MIN_ARABIC_WORD_SHARE = 0.6;
+
 export function exclusionReason(
   chunk: { pdfPage: number; normalized: string },
   ranges: { from: number; to: number; reason: string }[],

@@ -68,7 +68,9 @@ Tesseract Arabic models (tessdata_best and the system's fast model); the higher-
 reading is kept. Import (`scripts/library/import-library.ts`, `src/lib/library-text.ts`):
 scanner noise and running headers removed, chapters taken from running headers and headings,
 passages of about 170 words that never cross a page or chapter, printed page = PDF page +
-offset. Pages and terms listed in `content/library/books.ts` are not imported at all.
+offset. Pages and terms listed in `content/library/books.ts` are not imported at all, and
+neither is any passage where fewer than 60% of the tokens are Arabic words (index pages,
+tables, unreadable scans).
 
 Book text lives in `library_passages` (plain text, so it can be searched; it is not personal
 data). It reaches the model inside a turn and reviewers in the console, and nothing else:

@@ -19,8 +19,10 @@ import { BOOKS, EXCLUDE_TERMS } from "../../content/library/books";
 import { normalizeArabic } from "../../src/server/content/arabic";
 import { indexText } from "../../src/server/library/terms";
 import {
+  arabicWordShare,
   chunkBook,
   exclusionReason,
+  MIN_ARABIC_WORD_SHARE,
   pageLabel,
   type OcrPage,
 } from "../../src/lib/library-text";
@@ -79,11 +81,10 @@ for (const book of BOOKS) {
   const excluded: { page: number; reason: string; start: string }[] = [];
   for (const c of chunks) {
     const normalized = normalizeArabic(`${c.chapter ?? ""} ${c.text}`);
-    const reason = exclusionReason(
-      { pdfPage: c.pdfPage, normalized },
-      book.exclude,
-      terms,
-    );
+    const share = arabicWordShare(c.text);
+    const reason =
+      exclusionReason({ pdfPage: c.pdfPage, normalized }, book.exclude, terms) ??
+      (share < MIN_ARABIC_WORD_SHARE ? `OCR noise (${Math.round(share * 100)}% words)` : null);
     if (reason)
       excluded.push({
         page: c.pdfPage,

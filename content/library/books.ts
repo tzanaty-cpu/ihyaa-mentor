@@ -38,7 +38,10 @@ export const BOOKS: BookManifest[] = [
     slug: "anwar",
     title: "أنوار الشريعة ومعارج الحقيقة",
     pageOffset: -4,
-    exclude: [],
+    exclude: [
+      { from: 1, to: 4, reason: "cover, title and copyright pages" },
+      { from: 405, to: 420, reason: "index and back cover" },
+    ],
   },
   {
     slug: "mushahadat",
