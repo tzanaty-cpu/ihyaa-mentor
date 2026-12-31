@@ -19,7 +19,7 @@ describe("environment validation", () => {
   });
 
   it("refuses the mock model and console mail in a public production deployment", () => {
-    const load = withEnv({ NODE_ENV: "production", APP_URL: "https://mentor.example.org", MENTOR_PROVIDER: "mock", MAIL_TRANSPORT: "console" });
+    const load = withEnv({ NODE_ENV: "production", APP_URL: "https://mentor.example.org", MENTOR_PROVIDER: "mock", MAIL_TRANSPORT: "console", CRON_SECRET: "" });
     expect(load).toThrow(/MENTOR_PROVIDER[\s\S]*MAIL_TRANSPORT[\s\S]*CRON_SECRET/);
   });
 

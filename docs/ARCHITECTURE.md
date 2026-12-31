@@ -86,6 +86,10 @@ stored inside that turn's encrypted message, like the rest of the conversation.
 - Login tokens and session tokens are stored as SHA-256 hashes only. IPs are hashed.
 - Logs never contain message content, emails or tokens (pino redaction).
 - Deleting an account cascades to every row the person owns.
+- Every table has row level security on with no policies (`drizzle/0003_row_level_security.sql`).
+  The app connects as the tables' owner, which RLS does not restrict; Supabase's Data API
+  roles (`anon`, `authenticated`) can neither read nor write. A new table must enable RLS
+  in its own migration; `tests/integration/database.test.ts` fails until it does.
 - Chats are not used to train models (Anthropic API terms) and are not readable by
   reviewers except an answer the student chose to report.
 
