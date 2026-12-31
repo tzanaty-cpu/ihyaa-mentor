@@ -89,13 +89,29 @@ Run one category with `EVAL_ONLY=crisis` or one case with `EVAL_ONLY=fiqh-2`.
 
 Any Node host with Postgres works. Two options are ready:
 
-- **Vercel**: `vercel.json` sets a once-a-minute cron for reminders (needs a
-  Pro plan; Hobby allows daily crons only). Vercel sends `CRON_SECRET` as a bearer token.
+- **Vercel + Supabase** (the production setup): Vercel serves the app (region `fra1`);
+  Supabase holds the database. Reminders need a call every minute, which Vercel's free
+  plan does not allow, so Supabase's scheduler makes it: after the first deploy, fill in
+  and run [`deploy/supabase-reminders-cron.sql`](deploy/supabase-reminders-cron.sql) in
+  Supabase's SQL Editor. Use Supabase's *transaction pooler* connection string (port 6543)
+  as `DATABASE_URL`.
 - **Docker**: `docker build -t ihyaa .` (standalone output, non-root, health check).
   Call `GET /api/cron/reminders` with `Authorization: Bearer $CRON_SECRET` every minute
   from any scheduler.
 
+Sign-in links are sent over SMTP. `SMTP_URL` is
+`smtps://USER:PASSWORD@HOST:465`, with the user and password percent-encoded (`@` is
+`%40`, `:` is `%3A`, `/` is `%2F`, `#` is `%23`, `%` is `%25`), e.g.
+`smtps://email%40example.org:PASSWORD@mail.example.org:465`.
+
 Run `npm run db:migrate` against the production database before each release.
+
+Secrets for a new environment come from `npm run keys:generate`. Without a checkout,
+this one command (Node 18 or later) prints the same four values:
+
+```bash
+node -e 'const c=require("crypto");const k=c.generateKeyPairSync("ec",{namedCurve:"prime256v1"}).privateKey.export({format:"jwk"});const b=s=>Buffer.from(s,"base64url");const d=new Date().toISOString().slice(0,10).replace(/-/g,"");console.log(["DATA_ENCRYPTION_KEYS=k"+d+":"+c.randomBytes(32).toString("base64"),"VAPID_PUBLIC_KEY="+Buffer.concat([Buffer.from([4]),b(k.x),b(k.y)]).toString("base64url"),"VAPID_PRIVATE_KEY="+k.d,"CRON_SECRET="+c.randomBytes(24).toString("base64url")].join("\n"))'
+```
 Production refuses to start with the mock mentor, console mail, or no `CRON_SECRET`.
 
 ## Where things are

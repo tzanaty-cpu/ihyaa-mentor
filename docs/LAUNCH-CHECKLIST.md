@@ -42,6 +42,7 @@ real students from using it.
 - [ ] Secrets from `npm run keys:generate` stored in the host's secret store, plus a copy of
       `DATA_ENCRYPTION_KEYS` kept offline (losing it loses every chat).
 - [ ] SMTP sender with SPF/DKIM on the sending domain.
-- [ ] Cron calling `/api/cron/reminders` every minute.
+- [ ] Reminders scheduler: `deploy/supabase-reminders-cron.sql` filled in and run in Supabase,
+      and `net._http_response` showing 200s.
 - [ ] `SIGNUP_COUNTRIES=EG` if sign-ups should be limited to Egypt.
 - [ ] Error alerting on the host's logs.

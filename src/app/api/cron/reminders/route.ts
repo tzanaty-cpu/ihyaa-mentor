@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Called every minute by the scheduler (Vercel Cron or any external cron)
+ * Called every minute by the scheduler (Supabase pg_cron in production, see
+ * deploy/supabase-reminders-cron.sql; any external cron works)
  * with "Authorization: Bearer $CRON_SECRET".
  */
 export async function GET(request: Request) {
